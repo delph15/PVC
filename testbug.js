@@ -12,6 +12,18 @@ const matrixExample = [
     [9, 8, 8, 5, 3, INFINITY]
 ];
 
+function computeRealCost(path, originalMatrix) {
+    let sum = 0;
+    for (const edge of path) {
+        const [u, v] = edge.split('→');
+        const i = cities.indexOf(u);
+        const j = cities.indexOf(v);
+        if (i === -1 || j === -1) return INFINITY;
+        sum += originalMatrix[i][j];
+    }
+    return sum;
+}
+
 /**
  * Fonction complète de validation (console debug)
  * Reproduit exactement la logique de script.js pour tests non-interactifs
@@ -49,6 +61,9 @@ function solveLittleFull(initialMatrix) {
                 bestSolution = current;
                 console.log(`   ✅ SOLUTION TROUVÉE ! Coût = ${current.bound}`);
                 console.log(`      Chemin : ${current.path.join(' → ')}`);
+                const realCost = computeRealCost(current.path, initialMatrix);
+                console.log(`      Somme réelle des arcs : ${realCost}`);
+                console.log(realCost === current.bound ? '      VERIFICATION OK' : '      VERIFICATION ECART (borne ≠ somme)');
             }
             continue;
         }
@@ -69,11 +84,11 @@ function solveLittleFull(initialMatrix) {
         let leftReduc = reduceMatrix(leftMat);
         queue.push({
             matrix: leftReduc.matrix,
-            bound: current.bound + bestArc.regret,
+            bound: current.bound + leftReduc.cost,
             path: current.path,
             excluded: [...(current.excluded || []), `${u}→${v}`]
         });
-        console.log(`   ↳ Nœud EXCLUSION (Non ${u}${v}) : ${current.bound} + ${bestArc.regret} = ${current.bound + bestArc.regret}`);
+        console.log(`   ↳ Nœud EXCLUSION (Non ${u}${v}) : ${current.bound} + ${leftReduc.cost} = ${current.bound + leftReduc.cost}`);
 
         // --- BRANCHE INCLUSION ---
         let rightMat = current.matrix.map(r => [...r]);

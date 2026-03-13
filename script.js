@@ -8,6 +8,37 @@ let simulationHistory = [];
 let currentStepIndex = -1;
 let bestSolution = { bound: INFINITY, path: [] };
 
+function applySubtourConstraint(matrix, path) {
+    const next = new Map();
+    const prev = new Map();
+
+    for (const edge of path) {
+        const [u, v] = edge.split('→');
+        if (!u || !v) continue;
+        next.set(u, v);
+        prev.set(v, u);
+    }
+
+    // Pour chaque chaîne u -> ... -> v, interdire v -> u si cela ferme un cycle prématuré
+    for (const start of cities) {
+        if (prev.has(start)) continue; // pas un début de chaîne
+        let cur = start;
+        const chain = [cur];
+        while (next.has(cur)) {
+            cur = next.get(cur);
+            if (chain.includes(cur)) break;
+            chain.push(cur);
+        }
+
+        const end = cur;
+        if (end !== start && chain.length < cities.length) {
+            const i = cities.indexOf(end);
+            const j = cities.indexOf(start);
+            if (i !== -1 && j !== -1) matrix[i][j] = INFINITY;
+        }
+    }
+}
+
 // =========================================================================
 // 2. MOTEUR ALGORITHMIQUE (RESPECTE testbug.js)
 // =========================================================================
@@ -110,45 +141,58 @@ function setMatrixInputs(matrix) {
 function renderNode(parentNode, leftChild, rightChild) {
     const container = document.getElementById('tree-visualization');
 
+    if (!container) return;
+
     // Racine seule
     if (!leftChild && !rightChild) {
         container.innerHTML = `
-            <div class="tree-level d-flex justify-content-center">
-                <div class="node-wrapper">
-                    <div class="node-bubble border-dark shadow-sm">${parentNode.bound}</div>
+            <div class="tree-container mt-4">
+                <div class="tree-level d-flex justify-content-center">
+                    <div class="node-wrapper">
+                        <div class="node-bubble border-dark shadow-sm">${parentNode.bound}</div>
+                    </div>
                 </div>
             </div>`;
         return;
     }
 
     // Nouveau niveau avec parent + deux enfants
-    const levelDiv = document.createElement('div');
-    levelDiv.className = "tree-container mt-4";
+    const previewHtml = (rightChild && typeof rightChild.previewBound === 'number')
+        ? `
+            <div class="tree-lines-vertical mt-2"></div>
+            <div class="node-bubble border-primary mt-2 shadow-sm" style="transform: scale(0.85);">${rightChild.previewBound}</div>
+        `
+        : '';
 
-    levelDiv.innerHTML = `
-        <svg class="tree-lines" viewBox="0 0 200 50" style="width: 200px; height: 50px; display: block; margin: 0 auto;">
-            <line x1="100" y1="0" x2="40" y2="50" stroke="#dc3545" stroke-width="2" />
-            <line x1="100" y1="0" x2="160" y2="50" stroke="#0d6efd" stroke-width="2" />
-        </svg>
-
-        <div class="tree-level d-flex justify-content-center gap-5">
-            <!-- BRANCHE GAUCHE (EXCLUSION) -->
-            <div class="node-wrapper">
-                <span class="branch-label text-danger" style="margin-top: -65px; margin-right: 60px;"><s>${leftChild.label.replace('Non ', '')}</s></span>
-                <div class="node-bubble border-danger text-muted bg-light">${leftChild.bound}</div>
-                <small class="text-muted">Impasse</small>
+    container.innerHTML = `
+        <div class="tree-container mt-4">
+            <div class="tree-level d-flex justify-content-center">
+                <div class="node-wrapper">
+                    <div class="node-bubble border-dark shadow-sm">${parentNode.bound}</div>
+                </div>
             </div>
 
-            <!-- BRANCHE DROITE (INCLUSION) -->
-            <div class="node-wrapper">
-                <span class="branch-label text-primary" style="margin-top: -65px; margin-left: 60px;">${rightChild.label}</span>
-                <div class="node-bubble border-primary shadow-sm">${rightChild.bound}</div>
-                <small class="text-success fw-bold">Suite...</small>
+            <svg class="tree-lines" viewBox="0 0 200 50">
+                <line x1="100" y1="0" x2="40" y2="50" stroke="#dc3545" stroke-width="2" />
+                <line x1="100" y1="0" x2="160" y2="50" stroke="#0d6efd" stroke-width="2" />
+            </svg>
+
+            <div class="tree-level children-level">
+                <div class="node-wrapper">
+                    <span class="branch-label text-danger"><s>${leftChild.label.replace('Non ', '')}</s></span>
+                    <div class="node-bubble border-danger text-muted bg-light">${leftChild.bound}</div>
+                    <small class="text-muted mt-1">Impasse</small>
+                </div>
+
+                <div class="node-wrapper">
+                    <span class="branch-label text-primary">${rightChild.label}</span>
+                    <div class="node-bubble border-primary shadow-sm">${rightChild.bound}</div>
+                    ${previewHtml}
+                    <small class="text-success mt-1 fw-bold">Suite...</small>
+                </div>
             </div>
         </div>
     `;
-
-    container.appendChild(levelDiv);
 }
 
 // =========================================================================
@@ -231,7 +275,7 @@ function handleNextStep() {
     let exclusionNode = {
         id: "node_" + Math.random().toString(36).substr(2, 9),
         matrix: leftReduc.matrix,
-        bound: current.bound + bestArc.regret,
+        bound: current.bound + leftReduc.cost,
         path: [...current.path],
         label: `Non ${u}${v}`,
         type: "Exclusion",
@@ -245,17 +289,33 @@ function handleNextStep() {
         rightMat[k][bestArc.col] = INFINITY;
     }
     rightMat[bestArc.col][bestArc.row] = INFINITY; // Anti-retour
+
+    const nextPath = [...current.path, `${u}→${v}`];
+    applySubtourConstraint(rightMat, nextPath);
     let rightReduc = reduceMatrix(rightMat);
 
     let inclusionNode = {
         id: "node_" + Math.random().toString(36).substr(2, 9),
         matrix: rightReduc.matrix,
         bound: current.bound + rightReduc.cost,
-        path: [...current.path, `${u}→${v}`],
+        path: nextPath,
         label: `${u}${v}`,
         type: "Inclusion",
         excluded: current.excluded || []
     };
+
+    // Aperçu (lookahead) : estimer la prochaine borne si on continue sur la branche inclusion
+    const nextArc = getBestArc(inclusionNode.matrix);
+    if (nextArc && nextArc.row !== -1) {
+        let previewMat = inclusionNode.matrix.map(r => [...r]);
+        for (let k = 0; k < cities.length; k++) {
+            previewMat[nextArc.row][k] = INFINITY;
+            previewMat[k][nextArc.col] = INFINITY;
+        }
+        previewMat[nextArc.col][nextArc.row] = INFINITY;
+        const previewReduc = reduceMatrix(previewMat);
+        inclusionNode.previewBound = inclusionNode.bound + previewReduc.cost;
+    }
 
     // Ajouter à la queue (ordre comme testbug.js)
     simulationQueue.push(exclusionNode, inclusionNode);
