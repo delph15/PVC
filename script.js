@@ -1,0 +1,335 @@
+// =========================================================================
+// 1. CONFIGURATION ET VARIABLES GLOBALES
+// =========================================================================
+const INFINITY = 999;
+const cities = ['A', 'B', 'C', 'D', 'E', 'F'];
+let simulationQueue = [];
+let simulationHistory = [];
+let currentStepIndex = -1;
+let bestSolution = { bound: INFINITY, path: [] };
+
+// =========================================================================
+// 2. MOTEUR ALGORITHMIQUE (RESPECTE testbug.js)
+// =========================================================================
+
+/** Réduit la matrice et calcule le coût de réduction (Borne) */
+function reduceMatrix(matrix) {
+    let cost = 0;
+    let newMatrix = matrix.map(row => [...row]);
+    const size = newMatrix.length;
+
+    for (let i = 0; i < size; i++) {
+        let min = Math.min(...newMatrix[i]);
+        if (min > 0 && min < INFINITY) {
+            cost += min;
+            newMatrix[i] = newMatrix[i].map(v => v === INFINITY ? INFINITY : v - min);
+        }
+    }
+    for (let j = 0; j < size; j++) {
+        let min = INFINITY;
+        for (let i = 0; i < size; i++) min = Math.min(min, newMatrix[i][j]);
+        if (min > 0 && min < INFINITY) {
+            cost += min;
+            for (let i = 0; i < size; i++) {
+                if (newMatrix[i][j] !== INFINITY) newMatrix[i][j] -= min;
+            }
+        }
+    }
+    return { matrix: newMatrix, cost };
+}
+
+/** Calcule les regrets pour trouver le meilleur arc pivot */
+function getBestArc(matrix) {
+    let best = { row: -1, col: -1, regret: -1 };
+    for (let i = 0; i < matrix.length; i++) {
+        for (let j = 0; j < matrix[i].length; j++) {
+            if (matrix[i][j] === 0) {
+                let rowVals = [...matrix[i]]; rowVals.splice(j, 1);
+                let colVals = matrix.map(r => r[j]); colVals.splice(i, 1);
+                let regret = Math.min(...rowVals) + Math.min(...colVals);
+                if (regret > best.regret) best = { row: i, col: j, regret };
+            }
+        }
+    }
+    return best;
+}
+
+// =========================================================================
+// 3. GESTION DE L'INTERFACE (DOM)
+// =========================================================================
+
+/** Génère la grille de saisie 6x6 au chargement */
+function createMatrixInputs() {
+    const tbody = document.getElementById('input-matrix');
+    if(!tbody) return;
+    let html = '<tr><th></th>' + cities.map(c => `<th>${c}</th>`).join('') + '</tr>';
+    for (let i = 0; i < 6; i++) {
+        html += `<tr><th>${cities[i]}</th>`;
+        for (let j = 0; j < 6; j++) {
+            const isDiag = i === j;
+            html += `<td><input type="text" class="matrix-input shadow-sm"
+                     value="${isDiag ? '∞' : ''}" ${isDiag ? 'disabled' : ''}></td>`;
+        }
+        html += '</tr>';
+    }
+    tbody.innerHTML = html;
+}
+
+/** Lit les valeurs saisies par l'utilisateur */
+function getMatrixFromInputs() {
+    const inputs = document.querySelectorAll('.matrix-input');
+    let matrix = [];
+    let row = [];
+    inputs.forEach((input) => {
+        let val = (input.value === '∞' || input.value === '') ? INFINITY : parseInt(input.value);
+        row.push(val);
+        if (row.length === 6) {
+            matrix.push(row);
+            row = [];
+        }
+    });
+    return matrix;
+}
+
+/** Remplit les inputs avec une matrice donnée */
+function setMatrixInputs(matrix) {
+    const inputs = document.querySelectorAll('.matrix-input');
+    let index = 0;
+    inputs.forEach((input) => {
+        const row = Math.floor(index / 6);
+        const col = index % 6;
+        if (row !== col) {
+            let val = matrix[row][col];
+            input.value = (val === INFINITY) ? '∞' : val.toString();
+        }
+        index++;
+    });
+}
+
+/** Affiche les nœuds avec une structure d'arbre réelle - RESPECT du HTML statique */
+function renderNode(parentNode, leftChild, rightChild) {
+    const container = document.getElementById('tree-visualization');
+
+    // Racine seule
+    if (!leftChild && !rightChild) {
+        container.innerHTML = `
+            <div class="tree-level d-flex justify-content-center">
+                <div class="node-wrapper">
+                    <div class="node-bubble border-dark shadow-sm">${parentNode.bound}</div>
+                </div>
+            </div>`;
+        return;
+    }
+
+    // Nouveau niveau avec parent + deux enfants
+    const levelDiv = document.createElement('div');
+    levelDiv.className = "tree-container mt-4";
+
+    levelDiv.innerHTML = `
+        <svg class="tree-lines" viewBox="0 0 200 50" style="width: 200px; height: 50px; display: block; margin: 0 auto;">
+            <line x1="100" y1="0" x2="40" y2="50" stroke="#dc3545" stroke-width="2" />
+            <line x1="100" y1="0" x2="160" y2="50" stroke="#0d6efd" stroke-width="2" />
+        </svg>
+
+        <div class="tree-level d-flex justify-content-center gap-5">
+            <!-- BRANCHE GAUCHE (EXCLUSION) -->
+            <div class="node-wrapper">
+                <span class="branch-label text-danger" style="margin-top: -65px; margin-right: 60px;"><s>${leftChild.label.replace('Non ', '')}</s></span>
+                <div class="node-bubble border-danger text-muted bg-light">${leftChild.bound}</div>
+                <small class="text-muted">Impasse</small>
+            </div>
+
+            <!-- BRANCHE DROITE (INCLUSION) -->
+            <div class="node-wrapper">
+                <span class="branch-label text-primary" style="margin-top: -65px; margin-left: 60px;">${rightChild.label}</span>
+                <div class="node-bubble border-primary shadow-sm">${rightChild.bound}</div>
+                <small class="text-success fw-bold">Suite...</small>
+            </div>
+        </div>
+    `;
+
+    container.appendChild(levelDiv);
+}
+
+// =========================================================================
+// 4. FONCTIONS DE PILOTAGE (SIMULATION) - LOGIQUE testbug.js
+// =========================================================================
+
+function startSimulation() {
+    document.getElementById('tree-visualization').innerHTML = '';
+    simulationHistory = [];
+    currentStepIndex = -1;
+    bestSolution = { bound: INFINITY, path: [] };
+
+    const initialMatrix = getMatrixFromInputs();
+    const reduction = reduceMatrix(initialMatrix);
+
+    const root = {
+        id: "root",
+        matrix: reduction.matrix,
+        bound: reduction.cost,
+        path: [],
+        label: "Racine",
+        type: "Root",
+        excluded: []
+    };
+
+    simulationQueue = [root];
+    simulationHistory.push({ parent: null, left: null, right: null, current: root });
+    currentStepIndex = 0;
+    renderNode(root);
+    updateStepInfo();
+    console.log(`--- SIMULATION DÉMARRÉE ---`);
+    console.log(`Racine : Borne = ${root.bound}`);
+}
+
+function handleNextStep() {
+    if (simulationQueue.length === 0) {
+        alert('Simulation terminée !');
+        return;
+    }
+
+    // Trier et prendre le meilleur nœud (Best-First Search)
+    simulationQueue.sort((a, b) => a.bound - b.bound);
+    let current = simulationQueue.shift();
+
+    // Élagage : si la borne est déjà pire que la meilleure solution
+    if (current.bound >= bestSolution.bound) {
+        console.log(`Élagage : Nœud ${current.bound} >= ${bestSolution.bound}`);
+        handleNextStep(); // Essayer le suivant
+        return;
+    }
+
+    // Si on a 5 arcs, le 6ème est automatique
+    if (current.path.length === cities.length - 1) {
+        if (current.bound < bestSolution.bound) {
+            bestSolution = current;
+            console.log(`✅ Solution trouvée ! Coût : ${current.bound}`);
+            showFinalResult(current);
+        }
+        handleNextStep();
+        return;
+    }
+
+    // Trouver le meilleur arc à séparer
+    let bestArc = getBestArc(current.matrix);
+    if (bestArc.row === -1) {
+        handleNextStep();
+        return;
+    }
+
+    let u = cities[bestArc.row];
+    let v = cities[bestArc.col];
+
+    console.log(`Étape ${currentStepIndex + 1} : Séparation sur ${u}->${v} (Borne: ${current.bound}, Regret: ${bestArc.regret})`);
+
+    // === BRANCHE GAUCHE (EXCLUSION) === Exclure l'arc
+    let leftMat = current.matrix.map(r => [...r]);
+    leftMat[bestArc.row][bestArc.col] = INFINITY;
+    let leftReduc = reduceMatrix(leftMat);
+
+    let exclusionNode = {
+        id: "node_" + Math.random().toString(36).substr(2, 9),
+        matrix: leftReduc.matrix,
+        bound: current.bound + bestArc.regret,
+        path: [...current.path],
+        label: `Non ${u}${v}`,
+        type: "Exclusion",
+        excluded: [...(current.excluded || []), `${u}→${v}`]
+    };
+
+    // === BRANCHE DROITE (INCLUSION) === Inclure l'arc
+    let rightMat = current.matrix.map(r => [...r]);
+    for(let k = 0; k < cities.length; k++) {
+        rightMat[bestArc.row][k] = INFINITY;
+        rightMat[k][bestArc.col] = INFINITY;
+    }
+    rightMat[bestArc.col][bestArc.row] = INFINITY; // Anti-retour
+    let rightReduc = reduceMatrix(rightMat);
+
+    let inclusionNode = {
+        id: "node_" + Math.random().toString(36).substr(2, 9),
+        matrix: rightReduc.matrix,
+        bound: current.bound + rightReduc.cost,
+        path: [...current.path, `${u}→${v}`],
+        label: `${u}${v}`,
+        type: "Inclusion",
+        excluded: current.excluded || []
+    };
+
+    // Ajouter à la queue (ordre comme testbug.js)
+    simulationQueue.push(exclusionNode, inclusionNode);
+
+    // Enregistrer l'étape
+    simulationHistory.push({
+        parent: current,
+        left: exclusionNode,
+        right: inclusionNode,
+        current: current
+    });
+    currentStepIndex = simulationHistory.length - 1;
+
+    // Afficher
+    renderNode(current, exclusionNode, inclusionNode);
+    updateStepInfo();
+}
+
+function handlePrevStep() {
+    if (currentStepIndex <= 0) return;
+    currentStepIndex--;
+    const step = simulationHistory[currentStepIndex];
+    if (step.parent === null) {
+        renderNode(step.current);
+    } else {
+        renderNode(step.parent, step.left, step.right);
+    }
+    updateStepInfo();
+}
+
+function loadExampleMatrix() {
+    if (typeof matrixExample !== 'undefined') {
+        setMatrixInputs(matrixExample);
+        alert('✓ Matrice d\'exemple chargée depuis testbug.js');
+    } else {
+        alert('✗ testbug.js non disponible');
+    }
+}
+
+function resetSimulation() {
+    document.getElementById('tree-visualization').innerHTML = '';
+    simulationQueue = [];
+    simulationHistory = [];
+    currentStepIndex = -1;
+    bestSolution = { bound: INFINITY, path: [] };
+    document.querySelector('.badge.bg-info').innerText = 'Borne Actuelle: -';
+    document.getElementById('final-result-container').classList.add('d-none');
+    updateStepInfo();
+}
+
+function updateStepInfo() {
+    const stepInfo = document.querySelector('.badge.bg-info');
+    if (stepInfo) {
+        if (currentStepIndex >= 0 && currentStepIndex < simulationHistory.length) {
+            const step = simulationHistory[currentStepIndex];
+            const current = step.current;
+            let info = `Étape: ${currentStepIndex}`;
+            if (current) {
+                info += ` | Borne: ${current.bound} | Chemin: [${current.path.join(', ') || 'Racine'}]`;
+            }
+            stepInfo.innerText = info;
+        }
+    }
+}
+
+function showFinalResult(solutionNode) {
+    const container = document.getElementById('final-result-container');
+    const pathDisplay = document.getElementById('final-path');
+
+    if (container && pathDisplay) {
+        pathDisplay.textContent = `${solutionNode.path.join(' → ')} | Coût: ${solutionNode.bound}`;
+        container.classList.remove('d-none');
+    }
+}
+
+// Initialisation au chargement
+document.addEventListener('DOMContentLoaded', createMatrixInputs);
