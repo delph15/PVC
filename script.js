@@ -9,6 +9,103 @@ let currentStepIndex = -1;
 let bestSolution = { bound: INFINITY, path: [] };
 let originalMatrixForCost = null;
 
+function formatInfinity(value) {
+    return (typeof value === 'number' && value >= INFINITY) ? '∞' : String(value);
+}
+
+function edgesToTourNodes(edges) {
+    if (!Array.isArray(edges) || edges.length === 0) return null;
+    const next = new Map();
+    const prev = new Map();
+    for (const e of edges) {
+        const [u, v] = String(e).split('→');
+        if (!u || !v) return null;
+        if (next.has(u) || prev.has(v)) return null;
+        next.set(u, v);
+        prev.set(v, u);
+    }
+    const starts = cities.filter(c => !prev.has(c) && next.has(c));
+    if (starts.length !== 1) return null;
+    const start = starts[0];
+    const nodes = [start];
+    let cur = start;
+    for (let i = 0; i < cities.length; i++) {
+        if (!next.has(cur)) return null;
+        cur = next.get(cur);
+        nodes.push(cur);
+        if (cur === start) break;
+        if (nodes.slice(0, -1).includes(cur)) return null;
+    }
+    if (nodes.length !== cities.length + 1) return null;
+    if (nodes[nodes.length - 1] !== start) return null;
+    return nodes;
+}
+
+function renderFinalTourSvg(edges, originalMatrix) {
+    if (!Array.isArray(edges) || edges.length === 0) return '';
+
+    const w = 320;
+    const h = 220;
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = 80;
+
+    const pos = new Map();
+    for (let i = 0; i < cities.length; i++) {
+        const angle = (-Math.PI / 2) + (i * 2 * Math.PI / cities.length);
+        pos.set(cities[i], {
+            x: cx + r * Math.cos(angle),
+            y: cy + r * Math.sin(angle)
+        });
+    }
+
+    const edgeSvgs = edges.map((e) => {
+        const [u, v] = String(e).split('→');
+        const pu = pos.get(u);
+        const pv = pos.get(v);
+        if (!pu || !pv) return '';
+        const dx = pv.x - pu.x;
+        const dy = pv.y - pu.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ox = (dx / len) * 18;
+        const oy = (dy / len) * 18;
+        const x1 = pu.x + ox;
+        const y1 = pu.y + oy;
+        const x2 = pv.x - ox;
+        const y2 = pv.y - oy;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const i = cities.indexOf(u);
+        const j = cities.indexOf(v);
+        const weight = (originalMatrix && i !== -1 && j !== -1) ? originalMatrix[i][j] : null;
+        const label = weight === null ? '' : formatInfinity(weight);
+        return `
+            <path d="M ${x1.toFixed(2)} ${y1.toFixed(2)} L ${x2.toFixed(2)} ${y2.toFixed(2)}" stroke="#111" stroke-width="2" fill="none" marker-end="url(#arrow)" />
+            <text x="${mx.toFixed(2)}" y="${(my - 6).toFixed(2)}" text-anchor="middle" font-size="14" font-weight="700" fill="#111">${label}</text>
+        `;
+    }).join('');
+
+    const nodeSvgs = cities.map((c) => {
+        const p = pos.get(c);
+        return `
+            <circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="18" fill="#fff" stroke="#dc3545" stroke-width="2" stroke-dasharray="3 3" />
+            <text x="${p.x.toFixed(2)}" y="${(p.y + 5).toFixed(2)}" text-anchor="middle" font-size="14" font-weight="700" fill="#111">${c}</text>
+        `;
+    }).join('');
+
+    return `
+        <svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" aria-label="Tour final">
+            <defs>
+                <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                    <path d="M0,0 L0,6 L9,3 z" fill="#111" />
+                </marker>
+            </defs>
+            ${edgeSvgs}
+            ${nodeSvgs}
+        </svg>
+    `;
+}
+
 function buildCompleteTourEdges(path) {
     const next = new Map();
     const prev = new Map();
@@ -139,6 +236,9 @@ function getBestArc(matrix) {
 // =========================================================================
 // 3. GESTION DE L'INTERFACE (DOM)
 // =========================================================================
+
+
+
 
 
 
@@ -476,8 +576,21 @@ function showFinalResult(solutionNode) {
         const completeEdges = buildCompleteTourEdges(solutionNode.path);
         const realCost = computeRealCost(completeEdges || solutionNode.path, originalMatrixForCost);
         const ok = (completeEdges !== null && realCost !== null && realCost === solutionNode.bound);
-        const shownPath = completeEdges ? completeEdges.join(' → ') : solutionNode.path.join(' → ');
-        pathDisplay.textContent = `${shownPath} | Borne: ${solutionNode.bound}`;
+        const shownEdges = completeEdges || solutionNode.path;
+        const tourNodes = completeEdges ? edgesToTourNodes(completeEdges) : null;
+        const shownTour = tourNodes ? tourNodes.join(' → ') : shownEdges.join(' → ');
+        const note = completeEdges ? '' : ' (tour incomplet)';
+        pathDisplay.textContent = `${shownTour}${note} | Coût: ${solutionNode.bound}`;
+
+        let graph = container.querySelector('#final-graph');
+        if (!graph) {
+            graph = document.createElement('div');
+            graph.id = 'final-graph';
+            graph.className = 'mt-3';
+            container.appendChild(graph);
+        }
+        const svg = renderFinalTourSvg(shownEdges, originalMatrixForCost);
+        graph.innerHTML = svg || '<div class="text-muted small">Graphe indisponible (aucun arc à afficher).</div>';
         container.classList.remove('d-none');
 
         const msg = [
