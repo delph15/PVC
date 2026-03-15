@@ -140,6 +140,9 @@ function getBestArc(matrix) {
 // 3. GESTION DE L'INTERFACE (DOM)
 // =========================================================================
 
+
+
+
 /** Génère la grille de saisie 6x6 au chargement */
 function createMatrixInputs() {
     const tbody = document.getElementById('input-matrix');
@@ -187,6 +190,19 @@ function setMatrixInputs(matrix) {
         index++;
     });
 }
+
+function fillTestData() {
+    const matrixExample = [
+        [INFINITY, 6, 7, 3, 1, 3],
+        [7, INFINITY, 8, 2, 9, 7],
+        [5, 10, INFINITY, 10, 1, 7],
+        [8, 6, 5, INFINITY, 5, 1],
+        [7, 7, 6, 7, INFINITY, 4],
+        [9, 8, 8, 5, 3, INFINITY]
+    ];
+    setMatrixInputs(matrixExample);
+}
+
 
 /** Affiche les nœuds avec une structure d'arbre réelle - RESPECT du HTML statique */
 function renderNode(parentNode, leftChild, rightChild) {
@@ -286,7 +302,26 @@ function handleNextStep() {
     }
 
     // Trier et prendre le meilleur nœud (Best-First Search)
-    simulationQueue.sort((a, b) => a.bound - b.bound);
+    // NOTE: l'exemple (PPT) suit généralement la branche d'inclusion en profondeur.
+    // Avec un tri uniquement par borne, des égalités peuvent faire "revenir" sur des nœuds
+    // concurrents (souvent exclusions) et donner l'impression que certains arcs (ex: C→A)
+    // sont "visités" plusieurs fois dans l'arborescence.
+    // Tie-break déterministe:
+    // 1) borne la plus faible
+    // 2) à borne égale, privilégier Inclusion (bleu) sur Exclusion (rouge)
+    // 3) à borne égale, privilégier les nœuds plus profonds (path plus long)
+    simulationQueue.sort((a, b) => {
+        if (a.bound !== b.bound) return a.bound - b.bound;
+        const aType = a.type || '';
+        const bType = b.type || '';
+        const aIsInc = aType === 'Inclusion' ? 1 : 0;
+        const bIsInc = bType === 'Inclusion' ? 1 : 0;
+        if (aIsInc !== bIsInc) return bIsInc - aIsInc;
+        const aDepth = Array.isArray(a.path) ? a.path.length : 0;
+        const bDepth = Array.isArray(b.path) ? b.path.length : 0;
+        if (aDepth !== bDepth) return bDepth - aDepth;
+        return 0;
+    });
     let current = simulationQueue.shift();
 
     // Élagage : si la borne est déjà pire que la meilleure solution
