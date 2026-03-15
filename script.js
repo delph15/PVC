@@ -7,6 +7,57 @@ let simulationQueue = [];
 let simulationHistory = [];
 let currentStepIndex = -1;
 let bestSolution = { bound: INFINITY, path: [] };
+let originalMatrixForCost = null;
+
+function buildCompleteTourEdges(path) {
+    const next = new Map();
+    const prev = new Map();
+
+    for (const edge of path) {
+        const [u, v] = edge.split('→');
+        if (!u || !v) return null;
+        if (next.has(u) || prev.has(v)) return null;
+        next.set(u, v);
+        prev.set(v, u);
+    }
+
+    const starts = cities.filter(c => !prev.has(c) && next.has(c));
+    if (starts.length !== 1) return null;
+    const start = starts[0];
+
+    const nodes = [start];
+    let cur = start;
+    while (next.has(cur)) {
+        cur = next.get(cur);
+        if (nodes.includes(cur)) return null;
+        nodes.push(cur);
+    }
+
+    if (nodes.length !== cities.length) return null;
+    const end = nodes[nodes.length - 1];
+
+    const edges = [];
+    for (let i = 0; i < nodes.length - 1; i++) {
+        edges.push(`${nodes[i]}→${nodes[i + 1]}`);
+    }
+    edges.push(`${end}→${start}`);
+    return edges;
+}
+
+function computeRealCost(path, originalMatrix) {
+    if (!originalMatrix) return null;
+    let sum = 0;
+    for (const edge of path) {
+        const [u, v] = edge.split('→');
+        const i = cities.indexOf(u);
+        const j = cities.indexOf(v);
+        if (i === -1 || j === -1) return null;
+        const w = originalMatrix[i][j];
+        if (typeof w !== 'number' || w >= INFINITY) return null;
+        sum += w;
+    }
+    return sum;
+}
 
 function applySubtourConstraint(matrix, path) {
     const next = new Map();
@@ -206,6 +257,7 @@ function startSimulation() {
     bestSolution = { bound: INFINITY, path: [] };
 
     const initialMatrix = getMatrixFromInputs();
+    originalMatrixForCost = initialMatrix.map(r => [...r]);
     const reduction = reduceMatrix(initialMatrix);
 
     const root = {
@@ -386,8 +438,19 @@ function showFinalResult(solutionNode) {
     const pathDisplay = document.getElementById('final-path');
 
     if (container && pathDisplay) {
-        pathDisplay.textContent = `${solutionNode.path.join(' → ')} | Coût: ${solutionNode.bound}`;
+        const completeEdges = buildCompleteTourEdges(solutionNode.path);
+        const realCost = computeRealCost(completeEdges || solutionNode.path, originalMatrixForCost);
+        const ok = (completeEdges !== null && realCost !== null && realCost === solutionNode.bound);
+        const shownPath = completeEdges ? completeEdges.join(' → ') : solutionNode.path.join(' → ');
+        pathDisplay.textContent = `${shownPath} | Borne: ${solutionNode.bound}`;
         container.classList.remove('d-none');
+
+        const msg = [
+            `Borne finale de l'arbre : ${solutionNode.bound}`,
+            `Somme réelle des arcs   : ${realCost === null ? 'N/A' : realCost}`,
+            ok ? 'VERIFICATION REUSSIE ✓' : 'ERREUR DE CALCUL ✗'
+        ].join('\n');
+        alert(msg);
     }
 }
 
