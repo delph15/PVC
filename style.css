@@ -1,0 +1,86 @@
+/* --- GRILLE DE SAISIE --- */
+.matrix-input {
+    width: 50px;
+    text-align: center;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+}
+
+.matrix-input:focus {
+    background-color: #f8f9fa;
+    border-color: #0d6efd;
+    outline: none;
+}
+
+#tree-visualization {
+    min-height: 500px;
+    position: relative;
+    overflow-x: auto;
+    padding-top: 20px;
+}
+
+/* --- STRUCTURE DE L'ARBRE --- */
+.tree-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    animation: fadeIn 0.5s ease-in-out;
+}
+
+.tree-level {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    gap: 80px; /* Espace entre bulle Gauche et Droite */
+}
+
+.node-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    z-index: 2;
+}
+
+/* --- LES BULLES (NOEUDS) --- */
+.node-bubble {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    border: 3px solid #333; /* Changé dynamiquement par JS */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    font-weight: bold;
+    font-size: 1.1em;
+}
+
+/* --- LES LIGNES ET ÉTIQUETTES --- */
+.tree-lines {
+    width: 200px;
+    height: 50px;
+    margin-top: -5px;
+    margin-bottom: -5px;
+    z-index: 1;
+}
+
+.branch-label {
+    font-weight: bold;
+    font-size: 0.85em;
+    z-index: 10;
+    background: white;
+    padding: 0 5px;
+}
+
+/* --- ANIMATIONS --- */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- UTILITAIRES --- */
+.border-danger { border-color: #dc3545 !important; }
+.border-primary { border-color: #0d6efd !important; }
+.border-dark { border-color: #333 !important; }
