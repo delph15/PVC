@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>PVC – Séparation & Évaluation (B&B)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Arial,sans-serif;background:#f0f2f5;min-height:100vh;font-size:13px}
+.topbar{background:#1a7a3c;color:#fff;display:flex;align-items:center;gap:10px;padding:0 16px;height:46px}
+.topbar .title{flex:1;text-align:center;font-size:15px;font-weight:700;letter-spacing:.3px}
+.nav-btn{background:rgba(255,255,255,.2);border:none;color:#fff;border-radius:4px;width:28px;height:28px;cursor:pointer;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center}
+.nav-btn:hover{background:rgba(255,255,255,.38)}
+.btn-ex{background:#fff;color:#1a7a3c;border:none;border-radius:5px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer}
+.btn-ex:hover{background:#e8f5ee}
+.btn-go{background:#f5c518;color:#111;border:none;border-radius:5px;padding:5px 13px;font-size:12px;font-weight:700;cursor:pointer}
+.btn-go:hover{background:#e6b800}
+.main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}
+.panel{background:#fff;border-radius:8px;border:1px solid #d0d5db;overflow:hidden}
+.ph{background:#1a7a3c;color:#fff;font-size:11px;font-weight:700;padding:5px 12px;letter-spacing:.6px;text-transform:uppercase;display:flex;align-items:center;gap:7px}
+.ph::before{content:'';display:inline-block;width:3px;height:12px;background:#fff;border-radius:2px}
+.pb{padding:10px 12px;overflow:auto}
+.city-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.city-row label{font-size:12px;color:#555;font-weight:600}
+.city-row input[type=number]{width:46px;height:26px;border:1px solid #ccc;border-radius:4px;text-align:center;font-size:13px;padding:0}
+.city-row input[type=text]{width:210px;height:26px;border:1px solid #ccc;border-radius:4px;padding:0 6px;font-size:13px}
+table.minput{border-collapse:collapse;font-size:13px}
+table.minput th{background:#f4f6f8;font-weight:700;border:1px solid #ccc;padding:4px 7px;min-width:34px;text-align:center}
+table.minput td{border:1px solid #ccc;padding:1px;text-align:center}
+table.minput td.diag{background:#dde3ea}
+table.minput input{width:40px;height:28px;border:none;text-align:center;font-size:13px;background:transparent;outline:none;color:#222}
+table.minput input:focus{background:#e8f0fe;border-radius:2px}
+table.minput td.diag input{color:#aaa}
+table.mat{border-collapse:collapse;font-size:12px}
+table.mat th{background:#f4f6f8;font-weight:700;border:1px solid #d0d5db;padding:3px 7px;min-width:28px;text-align:center}
+table.mat td{border:1px solid #d0d5db;padding:3px 7px;text-align:center;min-width:28px}
+table.mat .diag{background:#dde3ea}
+table.mat .zero{color:#c62828;font-weight:700}
+table.mat .sel{background:#1565c0;color:#fff;font-weight:700;border-color:#0d47a1}
+table.mat .blk{color:#bbb;font-style:italic}
+.info-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:7px;font-size:11px;color:#444}
+.badge{display:inline-block;border-radius:3px;padding:1px 7px;font-size:11px;font-weight:700}
+.bi{background:#e3f2fd;color:#1565c0}
+.br{background:#ffebee;color:#c62828}
+.bg{background:#e8f5e9;color:#2e7d32}
+.by{background:#fffde7;color:#795548}
+.step-lbl{font-size:11px;color:#666;margin-bottom:6px;font-weight:600;padding:4px 6px;background:#f5f5f5;border-radius:4px}
+table.rgt{border-collapse:collapse;font-size:11px;margin-top:6px}
+table.rgt th{background:#f4f6f8;border:1px solid #ddd;padding:2px 6px;font-weight:700}
+table.rgt td{border:1px solid #eee;padding:2px 7px;text-align:center}
+table.rgt tr.best td{background:#fff8e1;font-weight:700}
+#tree-wrap{overflow:auto;max-height:520px;min-height:220px}
+.empty-msg{color:#aaa;font-size:13px;text-align:center;padding:20px 0}
+.solution-box{background:linear-gradient(135deg,#e8f5e9,#c8e6c9);border:2px solid #2e7d32;border-radius:8px;padding:10px 14px;margin-top:8px;font-size:13px;font-weight:700;color:#1b5e20;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="nav-btn" onclick="prevStep()">&#8249;</button>
+  <span class="title">Démarche de Réduction et Évolution (PVC – B&B)</span>
+  <button class="nav-btn" onclick="nextStep()">&#8250;</button>
+  <button class="btn-ex" onclick="loadExample()">&#128196; Exemple PDF</button>
+  <button class="btn-go" onclick="startSolver()">&#9654; Lancer</button>
+</div>
+
+<div class="main">
+  <div class="panel">
+    <div class="ph">Saisie de la matrice des coûts</div>
+    <div class="pb">
+      <div class="city-row">
+        <label>Nb villes :</label>
+        <input type="number" id="nb-cities" value="6" min="3" max="8" onchange="rebuildInput()"/>
+        <label>Noms :</label>
+        <input type="text" id="city-names" value="A,B,C,D,E,F" onchange="rebuildInput()"/>
+      </div>
+      <div id="matrix-input-container"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">Graphe des villes (circuit)</div>
+    <div class="pb" id="graph-wrap">
+      <svg id="graph-svg" viewBox="0 0 300 200" style="width:100%;height:190px"></svg>
+      <div id="graph-caption" style="text-align:center;font-size:11px;color:#aaa;margin-top:3px">Les arcs inclus apparaîtront ici.</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">Matrices et calculs (étape courante)</div>
+    <div class="pb" id="cur-matrix-wrap"><div class="empty-msg">Chargez un exemple ou lancez le solveur.</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">Arborescence de décision</div>
+    <div class="pb" id="tree-wrap"><div class="empty-msg">L'arbre apparaîtra ici.</div></div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════════════════ */
+const INF = 1e9;
+let cities = [];
+let rawMatrix = []; // original costs (never reduced)
+let steps = [];
+let curStep = -1;
+let treeNodes = [];
+let treeEdges = [];
+let nodeIdCtr = 0;
+
+/* ═══════════════════════════════════════════════════════════
+   MATRIX INPUT UI
+   ═══════════════════════════════════════════════════════════ */
+function getCityNames(){ return document.getElementById('city-names').value.split(',').map(s=>s.trim()).filter(Boolean); }
+
+function rebuildInput(){
+  const names = getCityNames();
+  const n = names.length;
+  document.getElementById('nb-cities').value = n;
+  let h = '<table class="minput"><tr><th></th>';
+  for(const c of names) h += `<th>${c}</th>`;
+  h += '</tr>';
+  for(let i=0;i<n;i++){
+    h += `<tr><th>${names[i]}</th>`;
+    for(let j=0;j<n;j++){
+      if(i===j) h += `<td class="diag"><input id="m${i}_${j}" value="∞" readonly tabindex="-1"/></td>`;
+      else       h += `<td><input type="number" id="m${i}_${j}" min="0" step="1" placeholder=""/></td>`;
+    }
+    h += '</tr>';
+  }
+  h += '</table>';
+  document.getElementById('matrix-input-container').innerHTML = h;
+}
+
+function readMatrix(){
+  const names = getCityNames();
+  const n = names.length;
+  const mat = [];
+  for(let i=0;i<n;i++){
+    mat.push([]);
+    for(let j=0;j<n;j++){
+      if(i===j){ mat[i].push(INF); continue; }
+      const el = document.getElementById(`m${i}_${j}`);
+      const v = el ? el.value.trim() : '';
+      mat[i].push(v===''||v==='∞' ? INF : parseFloat(v));
+    }
+  }
+  return mat;
+}
+
+function loadExample(){
+  document.getElementById('city-names').value = 'A,B,C,D,E,F';
+  rebuildInput();
+  const ex = [
+    [INF,6,7,3,1,3],[7,INF,8,2,9,7],[5,10,INF,10,1,7],
+    [8,6,5,INF,5,1],[7,7,6,7,INF,4],[9,8,8,5,3,INF]
+  ];
+  const n = 6;
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(i!==j){
+    const el = document.getElementById(`m${i}_${j}`);
+    if(el) el.value = ex[i][j]>=INF*0.5 ? '' : ex[i][j];
+  }
+  startSolver();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CORE ALGORITHM
+   ═══════════════════════════════════════════════════════════ */
+function clone(m){ return m.map(r=>[...r]); }
+
+/* BLOC 1 – ligne par ligne, puis colonne */
+function reduceMatrix(m, n){
+  const mat = clone(m); let total = 0;
+  const rowMins=[], colMins=[];
+  for(let i=0;i<n;i++){
+    let mn=INF; for(let j=0;j<n;j++) if(mat[i][j]<mn) mn=mat[i][j];
+    if(mn>=INF*0.5||mn<=0) mn=0;
+    rowMins.push(mn);
+    if(mn>0){for(let j=0;j<n;j++) if(mat[i][j]<INF*0.5) mat[i][j]-=mn; total+=mn;}
+  }
+  for(let j=0;j<n;j++){
+    let mn=INF; for(let i=0;i<n;i++) if(mat[i][j]<mn) mn=mat[i][j];
+    if(mn>=INF*0.5||mn<=0) mn=0;
+    colMins.push(mn);
+    if(mn>0){for(let i=0;i<n;i++) if(mat[i][j]<INF*0.5) mat[i][j]-=mn; total+=mn;}
+  }
+  return {mat, reduction:total, rowMins, colMins};
+}
+
+/* BLOC 2 – regrets */
+function computeRegrets(mat, n){
+  const result=[];
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++){
+    if(mat[i][j]!==0) continue;
+    let rMin=INF, cMin=INF;
+    for(let jj=0;jj<n;jj++) if(jj!==j&&mat[i][jj]<rMin) rMin=mat[i][jj];
+    for(let ii=0;ii<n;ii++) if(ii!==i&&mat[ii][j]<cMin) cMin=mat[ii][j];
+    if(rMin>=INF*0.5) rMin=0; if(cMin>=INF*0.5) cMin=0;
+    result.push({i, j, regret:rMin+cMin, rMin, cMin});
+  }
+  return result;
+}
+
+/* Block parasite arcs after including gFrom→gTo */
+function blockParasites(subMat, subRows, subCols, allInc){
+  const mat = clone(subMat);
+  // For each included arc, block the reverse
+  for(const a of allInc){
+    const br = subRows.indexOf(a.to);
+    const bc = subCols.indexOf(a.from);
+    if(br>=0&&bc>=0) mat[br][bc]=INF;
+  }
+  // Prevent sub-tours: for each included arc find chain start and end
+  // and block chain_end→chain_start
+  // Build a successor map
+  const succ={}, pred={};
+  for(const a of allInc){ succ[a.from]=a.to; pred[a.to]=a.from; }
+  // For each included arc find the chain endpoint → block endpoint's successor trying to reach start
+  const starts = allInc.map(a=>a.from).filter(f=>pred[f]===undefined);
+  const ends   = allInc.map(a=>a.to).filter(t=>succ[t]===undefined);
+  for(const s of starts) for(const e of ends){
+    const er=subRows.indexOf(e), ec=subCols.indexOf(s);
+    if(er>=0&&ec>=0) mat[er][ec]=INF;
+  }
+  return mat;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SOLVER
+   ═══════════════════════════════════════════════════════════ */
+function startSolver(){
+  cities = getCityNames();
+  rawMatrix = readMatrix();
+  const n = cities.length;
+  steps=[]; treeNodes=[]; treeEdges=[]; nodeIdCtr=0; curStep=-1;
+
+  const {mat:initMat, reduction:initRed} = reduceMatrix(rawMatrix, n);
+  const rootId = nodeIdCtr++;
+  treeNodes.push({id:rootId, label:'R', bound:initRed, type:'root', parent:-1,
+                  depth:0, sideFromParent:null, arcGlobal:null, included:[]});
+
+  const queue = [{
+    nid:rootId, mat:initMat,
+    rows:[...Array(n).keys()], cols:[...Array(n).keys()],
+    bound:initRed, included:[], depth:0
+  }];
+
+  let iters=0;
+  while(queue.length && iters<20){
+    iters++;
+    queue.sort((a,b)=>a.bound-b.bound);
+    const cur = queue.shift();
+    const {nid,mat,rows,cols,bound,included,depth} = cur;
+    const sz = rows.length;
+
+    const step = {
+      nid, mat:clone(mat), rows:[...rows], cols:[...cols],
+      bound, included:[...included], depth,
+      selectedArc:null, regrets:[],
+      b1:null, b2:null, excNid:null, incNid:null,
+      calcMat:null, calcRows:null, calcCols:null, calcRed:0,
+      isLeaf:false, isSolution:false
+    };
+
+    // Leaf: only 2 cities remain → determine the 2 arcs and close
+    if(sz<=2){
+      step.isLeaf=true;
+      // find the two arcs (2x2 matrix, pick non-INF off-diag)
+      const leafArcs=[];
+      for(let i=0;i<sz;i++) for(let j=0;j<sz;j++){
+        if(rows[i]!==cols[j] && mat[i][j]<INF*0.5) leafArcs.push({from:rows[i],to:cols[j]});
+      }
+      const allArcs=[...included,...leafArcs];
+      step.leafArcs=leafArcs;
+      step.allArcs=allArcs;
+      // Verify it's a valid Hamiltonian cycle
+      if(allArcs.length===n) step.isSolution=true;
+      steps.push(step);
+      // Update tree node with included arcs
+      const nd=treeNodes.find(n=>n.id===nid);
+      if(nd) nd.included=allArcs;
+      continue;
+    }
+
+    /* BLOC 2 */
+    const regrets = computeRegrets(mat, sz);
+    if(!regrets.length){ step.isLeaf=true; steps.push(step); continue; }
+    regrets.sort((a,b)=>b.regret-a.regret||a.i-b.i||a.j-b.j);
+    const best = regrets[0];
+    const gFrom = rows[best.i], gTo = cols[best.j];
+    const arcLabel = cities[gFrom]+cities[gTo];
+
+    step.selectedArc = {li:best.i, lj:best.j, gFrom, gTo, label:arcLabel, regret:best.regret, rMin:best.rMin, cMin:best.cMin};
+    step.regrets = regrets.map(r=>({li:r.i,lj:r.j,gFrom:rows[r.i],gTo:cols[r.j],
+      label:cities[rows[r.i]]+cities[cols[r.j]],regret:r.regret,rMin:r.rMin,cMin:r.cMin}));
+
+    /* TYPE 1 – Exclusion: b1 = b + ρ */
+    const b1 = bound + best.regret;
+    const excId = nodeIdCtr++;
+    treeNodes.push({id:excId, label:arcLabel, bound:b1, type:'exclude',
+                    parent:nid, depth:depth+1, sideFromParent:'L',
+                    arcGlobal:{from:gFrom,to:gTo}, included:[...included]});
+    treeEdges.push({from:nid, to:excId, label:`${b1}`, side:'L'});
+    step.b1=b1; step.excNid=excId;
+
+    /* Exclusion branch: block arc (li,lj) in current mat, re-reduce */
+    const exMat = clone(mat);
+    exMat[best.i][best.j] = INF;
+    const {mat:exRed, reduction:exAddRed} = reduceMatrix(exMat, sz);
+    const exBound = b1; // PDF uses b+rho directly (no extra re-reduction for b1)
+
+    /* TYPE 2 – Inclusion: b2 = b + new reductions */
+    const newRows = rows.filter((_,idx)=>idx!==best.i);
+    const newCols = cols.filter((_,idx)=>idx!==best.j);
+    let subMat = newRows.map(r=>newCols.map(c=>mat[rows.indexOf(r)][cols.indexOf(c)]));
+    const newIncluded = [...included, {from:gFrom,to:gTo}];
+    subMat = blockParasites(subMat, newRows, newCols, newIncluded);
+    const {mat:redSub, reduction:addRed} = reduceMatrix(subMat, newRows.length);
+    const b2 = bound + addRed;
+    const incId = nodeIdCtr++;
+    treeNodes.push({id:incId, label:arcLabel, bound:b2, type:'include',
+                    parent:nid, depth:depth+1, sideFromParent:'R',
+                    arcGlobal:{from:gFrom,to:gTo}, included:newIncluded});
+    treeEdges.push({from:nid, to:incId, label:`${b2}`, side:'R'});
+    step.b2=b2; step.incNid=incId;
+    step.calcMat=redSub; step.calcRows=newRows; step.calcCols=newCols; step.calcRed=addRed;
+
+    steps.push(step);
+
+    if(b2<INF*0.4) queue.push({nid:incId,mat:redSub,rows:newRows,cols:newCols,
+                                bound:b2,included:newIncluded,depth:depth+1});
+    if(b1<INF*0.4) queue.push({nid:excId,mat:exRed,rows:[...rows],cols:[...cols],
+                                bound:exBound,included:[...included],depth:depth+1});
+  }
+
+  curStep=0;
+  renderAll();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   NAVIGATION
+   ═══════════════════════════════════════════════════════════ */
+function prevStep(){ if(curStep>0){curStep--;renderAll();} }
+function nextStep(){
+  if(steps.length===0){loadExample();return;}
+  if(curStep<steps.length-1){curStep++;renderAll();}
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RENDERING
+   ═══════════════════════════════════════════════════════════ */
+function renderAll(){
+  if(curStep<0||curStep>=steps.length) return;
+  renderCurMatrix(steps[curStep]);
+  renderTree(steps[curStep]);
+  renderGraph(steps[curStep]);
+}
+
+function fv(v){ return v>=INF*0.5?'∞':v; }
+
+function matHtml(mat,rows,cols,selLi,selLj,title){
+  let h='';
+  if(title) h+=`<div style="font-size:11px;font-weight:700;color:#555;margin:8px 0 4px">${title}</div>`;
+  h+='<table class="mat"><tr><th></th>';
+  for(const c of cols) h+=`<th>${cities[c]}</th>`;
+  h+='</tr>';
+  for(let i=0;i<rows.length;i++){
+    h+=`<tr><th>${cities[rows[i]]}</th>`;
+    for(let j=0;j<cols.length;j++){
+      const v=mat[i][j], isDiag=rows[i]===cols[j];
+      const cls=isDiag?'diag':(selLi===i&&selLj===j)?'sel':v===0&&!isDiag?'zero':v>=INF*0.5?'blk':'';
+      h+=`<td class="${cls}">${isDiag?'∞':fv(v)}</td>`;
+    }
+    h+='</tr>';
+  }
+  return h+'</table>';
+}
+
+function renderCurMatrix(s){
+  const nd=treeNodes.find(n=>n.id===s.nid);
+  const nodeLabel=nd?(nd.type==='root'?'Racine R (borne initiale)':
+    `Nœud ${nd.label} (${nd.type==='include'?'✓ inclusion':'✗ exclusion'})`): '';
+
+  let h=`<div class="step-lbl">Étape ${curStep+1}/${steps.length} &nbsp;—&nbsp; ${nodeLabel} &nbsp;—&nbsp; b = <span class="badge bi">${s.bound}</span></div>`;
+
+  if(s.isSolution){
+    const circuit=buildCircuit(s.allArcs);
+    const totalCost=computeCircuitCost(s.allArcs);
+    h+=`<div class="solution-box">🏆 Solution optimale trouvée !<br>Circuit : ${circuit}<br>Coût total = ${totalCost}</div>`;
+    h+=matHtml(s.mat,s.rows,s.cols,null,null,'Matrice finale');
+    document.getElementById('cur-matrix-wrap').innerHTML=h;
+    return;
+  }
+
+  h+=matHtml(s.mat,s.rows,s.cols,
+    s.selectedArc?s.selectedArc.li:null,
+    s.selectedArc?s.selectedArc.lj:null,
+    'Matrice réduite de référence (BLOC 1)');
+
+  if(s.regrets.length){
+    h+=`<div style="font-size:11px;font-weight:700;color:#555;margin:8px 0 3px">Regrets (BLOC 2)</div>`;
+    h+='<table class="rgt"><tr><th>Arc</th><th>min(lig.)</th><th>min(col.)</th><th>ρ</th></tr>';
+    for(const r of s.regrets){
+      const best=s.selectedArc&&r.li===s.selectedArc.li&&r.lj===s.selectedArc.lj;
+      h+=`<tr class="${best?'best':''}"><td>${cities[r.gFrom]}→${cities[r.gTo]}</td><td>${fv(r.rMin)}</td><td>${fv(r.cMin)}</td><td>${r.regret}</td></tr>`;
+    }
+    h+='</table>';
+  }
+
+  if(s.selectedArc){
+    h+='<div class="info-bar">';
+    h+=`<span>Arc sélectionné : <span class="badge bi">${cities[s.selectedArc.gFrom]}→${cities[s.selectedArc.gTo]}</span> ρ=<span class="badge by">${s.selectedArc.regret}</span></span>`;
+    if(s.b1!==null) h+=`<span>Type 1 : b1=<span class="badge br">${s.b1}</span></span>`;
+    if(s.b2!==null) h+=`<span>Type 2 : b2=b+${s.calcRed}=<span class="badge bg">${s.b2}</span></span>`;
+    h+='</div>';
+  }
+
+  if(s.calcMat&&s.calcRows)
+    h+=matHtml(s.calcMat,s.calcRows,s.calcCols,null,null,
+      `Sous-matrice après inclusion ${s.selectedArc?cities[s.selectedArc.gFrom]+'→'+cities[s.selectedArc.gTo]:''} (BLOC 3 Type 2)`);
+
+  document.getElementById('cur-matrix-wrap').innerHTML=h;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TREE RENDERING — matches PDF image exactly
+   Left = exclusion (rouge), Right = inclusion (bleu)
+   ═══════════════════════════════════════════════════════════ */
+function renderTree(s){
+  if(!treeNodes.length){document.getElementById('tree-wrap').innerHTML='<div class="empty-msg">Arbre vide.</div>';return;}
+
+  /* Build position using the exact layout from the PDF image:
+     - Root centered
+     - Each node: L child (exclusion) offset LEFT, R child (inclusion) RIGHT-DOWN
+     - The "spine" (chain of blue nodes) goes diagonally down-right
+     - Excluded leaves branch hard left */
+
+  const childMap={};
+  treeEdges.forEach(e=>{
+    if(!childMap[e.from]) childMap[e.from]=[];
+    childMap[e.from].push(e);
+  });
+
+  const NRX=26, NRY=20, ROW_H=68;
+  const pos={};
+
+  function layout(nid, x, y, depth, spineX){
+    pos[nid]={x,y};
+    const ch=(childMap[nid]||[]).slice().sort((a,b)=>a.side==='L'?-1:1);
+    for(const e of ch){
+      const child=treeNodes.find(n=>n.id===e.to);
+      if(!child) continue;
+      if(e.side==='L'){
+        // Exclusion: jump LEFT by a fixed amount relative to parent
+        const dx=Math.max(75,110-depth*8);
+        layout(e.to, x-dx, y+ROW_H, depth+1, spineX);
+      } else {
+        // Inclusion: continue down-right (spine)
+        const dx=Math.max(28,45-depth*4);
+        layout(e.to, x+dx, y+ROW_H, depth+1, spineX);
+      }
+    }
+  }
+
+  const root=treeNodes.find(n=>n.parent===-1);
+  if(!root) return;
+  layout(root.id, 300, 28, 0, 300);
+
+  const xs=Object.values(pos).map(p=>p.x);
+  const ys=Object.values(pos).map(p=>p.y);
+  const minX=Math.min(...xs)-NRX-28, maxX=Math.max(...xs)+NRX+28;
+  const maxY=Math.max(...ys)+NRY+30;
+  const VW=Math.max(320,maxX-minX), VH=Math.max(200,maxY);
+  const offX=-minX;
+
+  // Determine which nodes are on the optimal path
+  const optimalPath=getOptimalPath();
+
+  let svg=`<svg viewBox="0 0 ${VW} ${VH}" xmlns="http://www.w3.org/2000/svg" style="width:${VW}px;height:${VH}px;max-width:100%">`;
+
+  // Edges
+  for(const e of treeEdges){
+    const fp=pos[e.from],tp=pos[e.to];
+    if(!fp||!tp) continue;
+    const x1=fp.x+offX,y1=fp.y,x2=tp.x+offX,y2=tp.y;
+    const nd=treeNodes.find(n=>n.id===e.to);
+    const isOpt=optimalPath.includes(e.to);
+    svg+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${isOpt?'#555':'#bbb'}" stroke-width="${isOpt?2:1.5}"/>`;
+    const mx=(x1+x2)/2,my=(y1+y2)/2;
+    const col=nd&&nd.type==='exclude'?'#d32f2f':'#1565c0';
+    svg+=`<text x="${mx+3}" y="${my-4}" text-anchor="middle" font-size="11" fill="${col}" font-weight="600">${e.label}</text>`;
+  }
+
+  // Nodes
+  const curNid=s.nid;
+  for(const nd of treeNodes){
+    const p=pos[nd.id]; if(!p) continue;
+    const px=p.x+offX,py=p.y;
+    const isActive=nd.id===curNid;
+    const isOpt=optimalPath.includes(nd.id);
+    const isLeafNode=!(childMap[nd.id]&&childMap[nd.id].length);
+
+    let fill,stroke;
+    if(nd.type==='root'){fill='#2196F3';stroke='#0d47a1';}
+    else if(nd.type==='exclude'){
+      fill=isLeafNode?'#ef9a9a':'#ef5350';
+      stroke='#b71c1c';
+    } else {
+      fill=isLeafNode&&nd.bound<INF*0.4?'#64b5f6':'#2196F3';
+      stroke='#0d47a1';
+    }
+
+    // Solution node gets special treatment
+    if(isLeafNode && nd.type==='include' && nd.bound<INF*0.4){
+      fill='#1565c0'; stroke='#0d47a1';
+    }
+
+    const rX=isActive?NRX+3:NRX, rY=isActive?NRY+2:NRY;
+    svg+=`<ellipse cx="${px}" cy="${py}" rx="${rX}" ry="${rY}" fill="${fill}" stroke="${stroke}" stroke-width="${isActive?3:2}"/>`;
+    svg+=`<text x="${px}" y="${py+4}" text-anchor="middle" font-size="${nd.label.length>2?9:11}" font-weight="700" fill="#fff">${nd.label}</text>`;
+    // Bound shown above each node
+    if(nd.type==='root')
+      svg+=`<text x="${px}" y="${py-NRY-8}" text-anchor="middle" font-size="12" fill="#333" font-weight="700">${nd.bound}</text>`;
+  }
+
+  svg+='</svg>';
+  document.getElementById('tree-wrap').innerHTML=svg;
+}
+
+/* Find the path to the optimal (lowest bound leaf) node */
+function getOptimalPath(){
+  // Find all leaf nodes (no children)
+  const childIds=new Set(treeEdges.map(e=>e.to));
+  const leaves=treeNodes.filter(n=>!childIds.has(n.id)||
+    !(treeEdges.some(e=>e.from===n.id)));
+  const childMap2={};
+  treeEdges.forEach(e=>{if(!childMap2[e.from])childMap2[e.from]=[];childMap2[e.from].push(e.to);});
+  const actualLeaves=treeNodes.filter(n=>!childMap2[n.id]||childMap2[n.id].length===0);
+  if(!actualLeaves.length) return [];
+  const best=actualLeaves.reduce((a,b)=>a.bound<b.bound?a:b);
+  // Trace path from best to root
+  const path=[best.id];
+  let cur=best;
+  while(cur.parent!==-1){
+    path.push(cur.parent);
+    cur=treeNodes.find(n=>n.id===cur.parent);
+    if(!cur) break;
+  }
+  return path;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GRAPH RENDERING — shows original costs on arcs
+   ═══════════════════════════════════════════════════════════ */
+function renderGraph(s){
+  const n=cities.length;
+  const cx=150,cy=100,r=76;
+  const pts=cities.map((_,i)=>{
+    const a=(2*Math.PI*i/n)-Math.PI/2;
+    return {x:cx+r*Math.cos(a),y:cy+r*Math.sin(a)};
+  });
+
+  // Determine which arcs are included at this step
+  // Follow the path from root to current node
+  const curNodeData=treeNodes.find(nd=>nd.id===s.nid);
+  const includedArcs = curNodeData ? (curNodeData.included||[]) : s.included||[];
+
+  // Check if it's the solution step
+  const isSol = s.isSolution;
+  const solutionArcs = isSol ? (s.allArcs||[]) : [];
+  const arcsToShow = isSol ? solutionArcs : includedArcs;
+
+  let svg=`<svg viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:190px">`;
+  svg+=`<defs>
+    <marker id="arr-inc" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#1565c0"/></marker>
+    <marker id="arr-sel" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#e65100"/></marker>
+    <marker id="arr-sol" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#1b5e20"/></marker>
+  </defs>`;
+
+  // Background dashed arcs
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(i!==j)
+    svg+=`<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#ebebeb" stroke-width="0.7" stroke-dasharray="2,4"/>`;
+
+  // Draw included/solution arcs with original cost labels
+  const arcColor=isSol?'#1b5e20':'#1565c0';
+  const arcMarker=isSol?'url(#arr-sol)':'url(#arr-inc)';
+  for(const a of arcsToShow){
+    const fi=a.from,ti=a.to;
+    const origCost=rawMatrix[fi]&&rawMatrix[fi][ti]<INF*0.5?rawMatrix[fi][ti]:'';
+    // Offset slightly to avoid overlap with reverse arc
+    const dx=pts[ti].x-pts[fi].x, dy=pts[ti].y-pts[fi].y;
+    const len=Math.sqrt(dx*dx+dy*dy);
+    const nx=-dy/len*4, ny=dx/len*4; // perpendicular offset
+    const x1=pts[fi].x+nx, y1=pts[fi].y+ny;
+    const x2=pts[ti].x+nx, y2=pts[ti].y+ny;
+    svg+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${arcColor}" stroke-width="2.5" marker-end="${arcMarker}"/>`;
+    // Cost label at midpoint
+    if(origCost!==''){
+      const mx=(x1+x2)/2+nx*2, my=(y1+y2)/2+ny*2;
+      svg+=`<rect x="${mx-8}" y="${my-8}" width="16" height="14" rx="3" fill="white" opacity="0.85"/>`;
+      svg+=`<text x="${mx}" y="${my+2}" text-anchor="middle" font-size="10" fill="${arcColor}" font-weight="700">${origCost}</text>`;
+    }
+  }
+
+  // Selected arc (being branched on)
+  if(s.selectedArc&&!isSol){
+    const fi=s.selectedArc.gFrom,ti=s.selectedArc.gTo;
+    const dx=pts[ti].x-pts[fi].x,dy=pts[ti].y-pts[fi].y;
+    const len=Math.sqrt(dx*dx+dy*dy);
+    const nx=-dy/len*4,ny=dx/len*4;
+    svg+=`<line x1="${pts[fi].x+nx}" y1="${pts[fi].y+ny}" x2="${pts[ti].x+nx}" y2="${pts[ti].y+ny}"
+           stroke="#e65100" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arr-sel)"/>`;
+  }
+
+  // City nodes
+  for(let i=0;i<n;i++){
+    const isInc=arcsToShow.some(a=>a.from===i||a.to===i);
+    const isSel=s.selectedArc&&(s.selectedArc.gFrom===i||s.selectedArc.gTo===i)&&!isSol;
+    const fill=isSol&&isInc?'#c8e6c9':isSel?'#fff8e1':isInc?'#e3f2fd':'#fff';
+    const strok=isSol&&isInc?'#2e7d32':isSel?'#e65100':isInc?'#1565c0':'#bbb';
+    const sw=(isInc||isSel)?2:1.5;
+    const dash=!isInc&&!isSel?'3,3':'none';
+    svg+=`<circle cx="${pts[i].x}" cy="${pts[i].y}" r="15" fill="${fill}" stroke="${strok}" stroke-width="${sw}" stroke-dasharray="${dash}"/>`;
+    svg+=`<text x="${pts[i].x}" y="${pts[i].y+4}" text-anchor="middle" font-size="12" font-weight="700" fill="#333">${cities[i]}</text>`;
+  }
+
+  svg+='</svg>';
+
+  let caption='';
+  if(isSol){
+    const circuit=buildCircuit(solutionArcs);
+    const cost=computeCircuitCost(solutionArcs);
+    caption=`<div style="text-align:center;font-size:12px;color:#1b5e20;font-weight:700;margin-top:3px">🏆 Circuit optimal : ${circuit} — Coût = ${cost}</div>`;
+  } else if(arcsToShow.length>0){
+    caption=`<div style="text-align:center;font-size:11px;color:#1565c0;margin-top:3px">Arcs inclus (bleu) avec coûts originaux</div>`;
+  } else {
+    caption=`<div style="text-align:center;font-size:11px;color:#aaa;margin-top:3px">Aucun arc inclus encore.</div>`;
+  }
+  document.getElementById('graph-wrap').innerHTML=svg+caption;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UTILITIES
+   ═══════════════════════════════════════════════════════════ */
+function buildCircuit(arcs){
+  if(!arcs||!arcs.length) return '';
+  // Build successor map
+  const succ={};
+  for(const a of arcs) succ[a.from]=a.to;
+  // Find starting city (if not all present, just pick first arc's from)
+  const allFroms=new Set(arcs.map(a=>a.from));
+  const allTos=new Set(arcs.map(a=>a.to));
+  // Start from a city that is in allFroms
+  let start=arcs[0].from;
+  const circuit=[cities[start]];
+  let cur=start;
+  for(let i=0;i<arcs.length;i++){
+    if(succ[cur]===undefined) break;
+    cur=succ[cur];
+    circuit.push(cities[cur]);
+    if(cur===start) break;
+  }
+  return circuit.join('→');
+}
+
+function computeCircuitCost(arcs){
+  if(!arcs||!rawMatrix.length) return 0;
+  return arcs.reduce((sum,a)=>{
+    const c=rawMatrix[a.from]&&rawMatrix[a.from][a.to]<INF*0.5?rawMatrix[a.from][a.to]:0;
+    return sum+c;
+  },0);
+}
+
+/* INIT */
+rebuildInput();
+</script>
+</body>
+</html>
