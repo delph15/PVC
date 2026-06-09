@@ -8,6 +8,7 @@ let simulationHistory = [];
 let currentStepIndex = -1;
 let bestSolution = { bound: INFINITY, path: [] };
 let originalMatrixForCost = null;
+let matrixSteps = []; // Stocker les étapes de réduction pour la page matrix_steps.html
 
 function formatInfinity(value) {
     return (typeof value === 'number' && value >= INFINITY) ? '∞' : String(value);
@@ -156,6 +157,27 @@ function computeRealCost(path, originalMatrix) {
     return sum;
 }
 
+function saveMatrixStep(matrix, bound, reductionCost, description, arc = null, reducedRows = [], reducedCols = [], reductionSteps = []) {
+    const step = {
+        matrix: matrix,
+        bound: bound,
+        reductionCost: reductionCost,
+        description: description,
+        arc: arc,
+        cities: cities,
+        reducedRows: reducedRows,
+        reducedCols: reducedCols,
+        reductionSteps: reductionSteps  // Détails des étapes de réduction ligne/colonne
+    };
+    matrixSteps.push(step);
+    localStorage.setItem('matrixSteps', JSON.stringify(matrixSteps));
+}
+
+function clearMatrixSteps() {
+    matrixSteps = [];
+    localStorage.removeItem('matrixSteps');
+}
+
 function applySubtourConstraint(matrix, path) {
     const next = new Map();
     const prev = new Map();
@@ -192,29 +214,56 @@ function applySubtourConstraint(matrix, path) {
 // =========================================================================
 
 /** Réduit la matrice et calcule le coût de réduction (Borne) */
-function reduceMatrix(matrix) {
+function reduceMatrix(matrix, captureDetails = false) {
     let cost = 0;
     let newMatrix = matrix.map(row => [...row]);
     const size = newMatrix.length;
+    const reducedRows = [];
+    const reducedCols = [];
+    const reductionSteps = [];
 
+    // Réduction par lignes
     for (let i = 0; i < size; i++) {
         let min = Math.min(...newMatrix[i]);
         if (min > 0 && min < INFINITY) {
             cost += min;
+            reducedRows.push(i);
+            if (captureDetails) {
+                reductionSteps.push({
+                    type: 'row',
+                    index: i,
+                    city: cities[i],
+                    value: min,
+                    costSoFar: cost
+                });
+            }
             newMatrix[i] = newMatrix[i].map(v => v === INFINITY ? INFINITY : v - min);
         }
     }
+    
+    // Réduction par colonnes
     for (let j = 0; j < size; j++) {
         let min = INFINITY;
         for (let i = 0; i < size; i++) min = Math.min(min, newMatrix[i][j]);
         if (min > 0 && min < INFINITY) {
             cost += min;
+            reducedCols.push(j);
+            if (captureDetails) {
+                reductionSteps.push({
+                    type: 'col',
+                    index: j,
+                    city: cities[j],
+                    value: min,
+                    costSoFar: cost
+                });
+            }
             for (let i = 0; i < size; i++) {
                 if (newMatrix[i][j] !== INFINITY) newMatrix[i][j] -= min;
             }
         }
     }
-    return { matrix: newMatrix, cost };
+    
+    return { matrix: newMatrix, cost, reducedRows, reducedCols, reductionSteps };
 }
 
 /** Calcule les regrets pour trouver le meilleur arc pivot */
@@ -372,9 +421,27 @@ function startSimulation() {
     currentStepIndex = -1;
     bestSolution = { bound: INFINITY, path: [] };
 
+    clearMatrixSteps(); // Effacer les anciennes étapes avant de commencer
+
     const initialMatrix = getMatrixFromInputs();
     originalMatrixForCost = initialMatrix.map(r => [...r]);
-    const reduction = reduceMatrix(initialMatrix);
+    
+    // Sauvegarder la matrice dans localStorage pour reduction.html
+    localStorage.setItem('currentMatrix', JSON.stringify(initialMatrix));
+    
+    const reduction = reduceMatrix(initialMatrix, true);  // true = capturer les détails
+
+    // Sauvegarder la matrice initiale réduite
+    saveMatrixStep(
+        reduction.matrix,
+        reduction.cost,
+        reduction.cost,
+        "Matrice initiale réduite",
+        null,
+        reduction.reducedRows,
+        reduction.reducedCols,
+        reduction.reductionSteps  // Ajouter les détails
+    );
 
     const root = {
         id: "root",
@@ -456,8 +523,15 @@ function handleNextStep() {
 
     // === BRANCHE GAUCHE (EXCLUSION) === Exclure l'arc
     let leftMat = current.matrix.map(r => [...r]);
+    // Appliquer les exclusions héritées
+    for (const ex of (current.excluded || [])) {
+        const [u, v] = ex.split('→');
+        const i = cities.indexOf(u);
+        const j = cities.indexOf(v);
+        if (i !== -1 && j !== -1) leftMat[i][j] = INFINITY;
+    }
     leftMat[bestArc.row][bestArc.col] = INFINITY;
-    let leftReduc = reduceMatrix(leftMat);
+    let leftReduc = reduceMatrix(leftMat, true);  // true = capturer les détails
 
     let exclusionNode = {
         id: "node_" + Math.random().toString(36).substr(2, 9),
@@ -471,6 +545,13 @@ function handleNextStep() {
 
     // === BRANCHE DROITE (INCLUSION) === Inclure l'arc
     let rightMat = current.matrix.map(r => [...r]);
+    // Appliquer les exclusions héritées
+    for (const ex of (current.excluded || [])) {
+        const [u, v] = ex.split('→');
+        const i = cities.indexOf(u);
+        const j = cities.indexOf(v);
+        if (i !== -1 && j !== -1) rightMat[i][j] = INFINITY;
+    }
     for(let k = 0; k < cities.length; k++) {
         rightMat[bestArc.row][k] = INFINITY;
         rightMat[k][bestArc.col] = INFINITY;
@@ -479,7 +560,7 @@ function handleNextStep() {
 
     const nextPath = [...current.path, `${u}→${v}`];
     applySubtourConstraint(rightMat, nextPath);
-    let rightReduc = reduceMatrix(rightMat);
+    let rightReduc = reduceMatrix(rightMat, true);  // true = capturer les détails
 
     let inclusionNode = {
         id: "node_" + Math.random().toString(36).substr(2, 9),
@@ -495,7 +576,7 @@ function handleNextStep() {
     const nextArc = getBestArc(inclusionNode.matrix);
     if (nextArc && nextArc.row !== -1) {
         let previewMat = inclusionNode.matrix.map(r => [...r]);
-        for (let k = 0; k < cities.length; k++) {
+        for (let k = 0; k < previewMat.length; k++) {
             previewMat[nextArc.row][k] = INFINITY;
             previewMat[k][nextArc.col] = INFINITY;
         }

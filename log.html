@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algorithme de LITTLE - Voyageur de Commerce</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .matrix-table {
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            width: 100%;
+        }
+        .matrix-table th, .matrix-table td {
+            text-align: center;
+            vertical-align: middle;
+            padding: 8px 10px;
+            border: 1px solid #dee2e6;
+        }
+        .matrix-table th {
+            background-color: #2c3e50;
+            color: white;
+        }
+        .zero-cell {
+            background-color: #d4edda !important;
+            color: #155724;
+            font-weight: bold;
+            box-shadow: inset 0 0 0 2px #28a745;
+        }
+        .blocked-cell {
+            background-color: #f8d7da !important;
+            color: #721c24;
+            text-decoration: line-through;
+        }
+        .selected-cell {
+            background-color: #fff3cd !important;
+            color: #856404;
+            font-weight: bold;
+            box-shadow: inset 0 0 0 2px #ffc107;
+        }
+        .min-row, .min-col {
+            background-color: #e7f3ff !important;
+            font-weight: bold;
+        }
+        .reduction-value {
+            background-color: #d1ecf1 !important;
+            color: #0c5460;
+        }
+        .tree-container {
+            min-height: 300px;
+            overflow-x: auto;
+        }
+        .node-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0 20px;
+        }
+        .node-bubble {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+            background: white;
+            border: 2px solid;
+            margin: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .node-bubble:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        .border-dark { border-color: #343a40; }
+        .border-primary { border-color: #007bff; }
+        .border-danger { border-color: #dc3545; }
+        .border-success { border-color: #28a745; }
+        .branch-label {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .children-level {
+            display: flex;
+            justify-content: center;
+            gap: 50px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .tree-lines {
+            width: 100%;
+            height: 50px;
+            margin: 5px 0;
+        }
+        .matrix-input {
+            width: 60px;
+            text-align: center;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            padding: 5px;
+        }
+        .phase-badge {
+            position: absolute;
+            top: -12px;
+            left: 20px;
+            background: #007bff;
+            color: white;
+            padding: 2px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .card-relative {
+            position: relative;
+        }
+        .regret-table {
+            font-size: 12px;
+            margin-top: 10px;
+        }
+        .regret-zero {
+            background-color: #fff3cd;
+            cursor: pointer;
+        }
+        .formula {
+            font-family: monospace;
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+<div class="container-fluid py-3">
+    <div class="text-center mb-3">
+        <h1 class="fw-bold text-primary">
+            <i class="fas fa-route"></i> Algorithme de LITTLE
+        </h1>
+        <p class="lead">Méthode de Séparation et Évaluation pour le Voyageur de Commerce</p>
+        <div class="d-flex justify-content-center gap-3 flex-wrap">
+            <span class="badge bg-secondary"><i class="fas fa-chart-line"></i> Phase 1: Réduction</span>
+            <span class="badge bg-info"><i class="fas fa-calculator"></i> Phase 2: Calcul des regrets</span>
+            <span class="badge bg-warning"><i class="fas fa-code-branch"></i> Phase 3: Séparation</span>
+            <span class="badge bg-success"><i class="fas fa-check"></i> Phase 4: Sélection</span>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Panneau gauche -->
+        <div class="col-lg-7">
+            <!-- Saisie matrice -->
+            <div class="card shadow-sm mb-3 card-relative">
+                <div class="phase-badge">Phase 1 : Initialisation</div>
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="fas fa-edit"></i> Matrice des coûts</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="matrix-table">
+                            <thead id="input-matrix-header"></thead>
+                            <tbody id="input-matrix"></tbody>
+                        </table>
+                    </div>
+                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                        <button class="btn btn-secondary btn-sm" onclick="fillTestData()">
+                            <i class="fas fa-database"></i> Charger exemple
+                        </button>
+                        <button class="btn btn-primary btn-sm" onclick="startSimulation()">
+                            <i class="fas fa-play"></i> Démarrer (Phase 1)
+                        </button>
+                        <button class="btn btn-warning btn-sm" onclick="resetSimulation()">
+                            <i class="fas fa-redo"></i> Réinitialiser
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Matrice courante avec réduction -->
+            <div class="card shadow-sm card-relative" id="currentMatrixCard" style="display: none;">
+                <div class="phase-badge" id="currentPhaseBadge">Phase 1 : Réduction</div>
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="fas fa-table"></i> Matrice réduite</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-wrapper" id="matrixContainer">
+                        <div class="text-muted text-center">Lancez la simulation</div>
+                    </div>
+                    <div class="mt-2" id="reductionDetails"></div>
+                    <div class="mt-2" id="regretDetails" style="display: none;">
+                        <hr>
+                        <h6><i class="fas fa-chart-bar"></i> Calcul des regrets (Bloc 2)</h6>
+                        <div id="regretTable"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panneau droit -->
+        <div class="col-lg-5">
+            <!-- Navigation -->
+            <div class="card shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <button class="btn btn-outline-primary btn-sm" onclick="handlePrevStep()">
+                                <i class="fas fa-chevron-left"></i> Étape préc.
+                            </button>
+                            <button class="btn btn-primary btn-sm" onclick="handleNextStep()" id="nextBtn">
+                                <i class="fas fa-chevron-right"></i> Étape suivante
+                            </button>
+                        </div>
+                        <div>
+                            <span class="badge bg-info p-2" id="stepInfo">Prêt</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Formules et explications -->
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0"><i class="fas fa-book"></i> Formules de l'algorithme</h6>
+                </div>
+                <div class="card-body small">
+                    <div class="row">
+                        <div class="col-6">
+                            <span class="formula">b = Σ(min lignes) + Σ(min colonnes)</span><br>
+                            <span class="formula">ρ(i,j) = minRow + minCol</span><br>
+                            <span class="formula text-danger">Type 1: b₁ = b + ρ(x,y)</span>
+                        </div>
+                        <div class="col-6">
+                            <span class="formula text-success">Type 2: b₂ = b + Σ(soustractions)</span><br>
+                            <span class="formula">Supprimer ligne x et colonne y</span><br>
+                            <span class="formula">Bloquer circuits parasites</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Borne et arc courants -->
+            <div class="card shadow-sm mb-3" id="stepInfoCard" style="display: none;">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap">
+                        <div>
+                            <h6><i class="fas fa-info-circle text-info"></i> <span id="stepDescription">-</span></h6>
+                            <div class="mt-2">
+                                <span class="badge bg-primary p-2" id="borneValue">
+                                    <i class="fas fa-calculator"></i> Borne b = 0
+                                </span>
+                            </div>
+                        </div>
+                        <div id="arcInfo"></div>
+                    </div>
+                    <div id="partialPath" class="mt-2 small text-muted"></div>
+                </div>
+            </div>
+
+            <!-- Arborescence -->
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="fas fa-project-diagram"></i> Arborescence (Séparation)</h5>
+                </div>
+                <div class="card-body tree-container" id="tree-visualization">
+                    <div class="text-muted text-center">En attente...</div>
+                </div>
+            </div>
+
+            <!-- Solution finale -->
+            <div class="card shadow-sm" id="final-result-container" style="display: none;">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="fas fa-check-circle text-success"></i> Circuit optimal trouvé !</h5>
+                </div>
+                <div class="card-body">
+                    <div id="final-path" class="fw-bold"></div>
+                    <div id="final-graph"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// =========================================================================
+// CONSTANTES
+// =========================================================================
+const INFINITY = 999;
+const cities = ['A', 'B', 'C', 'D', 'E', 'F'];
+let simulationQueue = [];
+let simulationHistory = [];
+let currentStepIndex = -1;
+let bestSolution = { bound: INFINITY, path: [], arcs: [] };
+let originalMatrixForCost = null;
+
+// =========================================================================
+// PHASE 1 : RÉDUCTION DE LA MATRICE (BLOC 1)
+// =========================================================================
+function reduceMatrix(matrix) {
+    let cost = 0;
+    let newMatrix = matrix.map(row => [...row]);
+    const size = newMatrix.length;
+    const rowReductions = new Array(size).fill(0);
+    const colReductions = new Array(size).fill(0);
+    
+    console.log("=== PHASE 1: RÉDUCTION ===");
+    
+    // Réduction des lignes
+    for (let i = 0; i < size; i++) {
+        let min = INFINITY;
+        for (let j = 0; j < size; j++) {
+            if (newMatrix[i][j] < min) min = newMatrix[i][j];
+        }
+        if (min > 0 && min < INFINITY) {
+            rowReductions[i] = min;
+            cost += min;
+            console.log(`  Ligne ${cities[i]}: -${min}`);
+            for (let j = 0; j < size; j++) {
+                if (newMatrix[i][j] !== INFINITY) newMatrix[i][j] -= min;
+            }
+        }
+    }
+    
+    // Réduction des colonnes
+    for (let j = 0; j < size; j++) {
+        let min = INFINITY;
+        for (let i = 0; i < size; i++) {
+            if (newMatrix[i][j] < min) min = newMatrix[i][j];
+        }
+        if (min > 0 && min < INFINITY) {
+            colReductions[j] = min;
+            cost += min;
+            console.log(`  Colonne ${cities[j]}: -${min}`);
+            for (let i = 0; i < size; i++) {
+                if (newMatrix[i][j] !== INFINITY) newMatrix[i][j] -= min;
+            }
+        }
+    }
+    
+    console.log(`  Borne b = ${cost}`);
+    return { matrix: newMatrix, cost, rowReductions, colReductions };
+}
+
+// =========================================================================
+// PHASE 2 : CALCUL DES REGRETS (BLOC 2)
+// =========================================================================
+function calculateRegret(matrix, i, j) {
+    // Min sur la ligne (hors colonne j)
+    let rowMin = INFINITY;
+    for (let k = 0; k < matrix.length; k++) {
+        if (k !== j && matrix[i][k] < rowMin) rowMin = matrix[i][k];
+    }
+    // Min sur la colonne (hors ligne i)
+    let colMin = INFINITY;
+    for (let k = 0; k < matrix.length; k++) {
+        if (k !== i && matrix[k][j] < colMin) colMin = matrix[k][j];
+    }
+    return (rowMin === INFINITY ? 0 : rowMin) + (colMin === INFINITY ? 0 : colMin);
+}
+
+function getAllRegrets(matrix) {
+    const regrets = [];
+    for (let i = 0; i < matrix.length; i++) {
+        for (let j = 0; j < matrix[i].length; j++) {
+            if (i !== j && matrix[i][j] === 0) {
+                const regret = calculateRegret(matrix, i, j);
+                regrets.push({ row: i, col: j, regret, from: cities[i], to: cities[j] });
+            }
+        }
+    }
+    return regrets.sort((a, b) => b.regret - a.regret);
+}
+
+function getBestArc(matrix) {
+    const regrets = getAllRegrets(matrix);
+    if (regrets.length === 0) return { row: -1, col: -1, regret: -1 };
+    const best = regrets[0];
+    console.log(`  Maximum minimorum: ρ(${best.from},${best.to}) = ${best.regret}`);
+    return { row: best.row, col: best.col, regret: best.regret };
+}
+
+// =========================================================================
+// PHASE 3 : SÉPARATION (BLOC 3) - Types 1 et 2
+// =========================================================================
+function applySubtourConstraint(matrix, path) {
+    const next = new Map();
+    const prev = new Map();
+
+    for (const edge of path) {
+        const [u, v] = edge.split('→');
+        if (!u || !v) continue;
+        next.set(u, v);
+        prev.set(v, u);
+    }
+
+    for (const start of cities) {
+        if (prev.has(start)) continue;
+        let cur = start;
+        const chain = [cur];
+        while (next.has(cur)) {
+            cur = next.get(cur);
+            if (chain.includes(cur)) break;
+            chain.push(cur);
+        }
+        const end = cur;
+        if (end !== start && chain.length < cities.length) {
+            const i = cities.indexOf(end);
+            const j = cities.indexOf(start);
+            if (i !== -1 && j !== -1 && i < matrix.length && j < matrix[0].length) {
+                console.log(`  Blocage circuit parasite: ${end}→${start}`);
+                matrix[i][j] = INFINITY;
+            }
+        }
+    }
+}
+
+// =========================================================================
+// AFFICHAGE
+// =========================================================================
+function renderMatrixWithDetails(matrix, rowReductions = [], colReductions = [], bestArc = null, regrets = null) {
+    if (!matrix || matrix.length === 0) return '<div class="text-muted">Matrice vide</div>';
+    
+    const size = matrix.length;
+    
+    // Calcul des minima pour affichage
+    const rowMins = [];
+    for (let i = 0; i < size; i++) {
+        let min = INFINITY;
+        for (let j = 0; j < size; j++) {
+            if (matrix[i][j] < min) min = matrix[i][j];
+        }
+        rowMins.push(min === INFINITY ? 0 : min);
+    }
+    
+    const colMins = [];
+    for (let j = 0; j < size; j++) {
+        let min = INFINITY;
+        for (let i = 0; i < size; i++) {
+            if (matrix[i][j] < min) min = matrix[i][j];
+        }
+        colMins.push(min === INFINITY ? 0 : min);
+    }
+    
+    let html = '<table class="table table-bordered matrix-table">';
+    html += '<thead><tr><th></th>';
+    for (let j = 0; j < size; j++) html += `<th>${cities[j]}</th>`;
+    html += '<th>Min ligne</th></tr></thead><tbody>';
+    
+    for (let i = 0; i < size; i++) {
+        html += `<tr><th>${cities[i]}</th>`;
+        for (let j = 0; j < size; j++) {
+            let cellClass = '';
+            let value = matrix[i][j];
+            
+            if (value === INFINITY) {
+                cellClass = 'blocked-cell';
+                value = '∞';
+            } else if (value === 0) {
+                cellClass = 'zero-cell';
+            }
+            
+            if (bestArc && bestArc.row === i && bestArc.col === j) {
+                cellClass = 'selected-cell';
+            }
+            
+            // Marquer les zéros avec leur regret
+            let regretInfo = '';
+            if (regrets) {
+                const regret = regrets.find(r => r.row === i && r.col === j);
+                if (regret) regretInfo = `<br><small class="text-muted">ρ=${regret.regret}</small>`;
+            }
+            
+            html += `<td class="${cellClass}">${value}${regretInfo}</td>`;
+        }
+        let reductionInfo = rowReductions[i] > 0 ? `<br><span class="badge bg-info">-${rowReductions[i]}</span>` : '';
+        html += `<td class="min-row">${rowMins[i] === 0 ? '-' : rowMins[i]}${reductionInfo}</td>`;
+        html += '</tr>';
+    }
+    
+    html += '<tfoot><tr><th>Min col</th>';
+    for (let j = 0; j < size; j++) {
+        let reductionInfo = colReductions[j] > 0 ? `<br><span class="badge bg-info">-${colReductions[j]}</span>` : '';
+        html += `<td class="min-col">${colMins[j] === 0 ? '-' : colMins[j]}${reductionInfo}</td>`;
+    }
+    html += '<td></td></tr></tfoot>';
+    html += '</table>';
+    
+    return html;
+}
+
+function renderTree(parentNode, leftChild, rightChild) {
+    const container = document.getElementById('tree-visualization');
+    if (!container) return;
+
+    if (!leftChild && !rightChild && parentNode) {
+        container.innerHTML = `
+            <div class="d-flex justify-content-center">
+                <div class="node-wrapper">
+                    <div class="node-bubble border-dark shadow-sm">
+                        <strong>${parentNode.bound}</strong>
+                        <small style="font-size:10px">b</small>
+                    </div>
+                    <small class="text-muted">${parentNode.label || 'Racine'}</small>
+                </div>
+            </div>`;
+        return;
+    }
+
+    if (parentNode && leftChild && rightChild) {
+        container.innerHTML = `
+            <div class="d-flex justify-content-center">
+                <div class="node-wrapper">
+                    <div class="node-bubble border-dark shadow-sm">
+                        <strong>${parentNode.bound}</strong>
+                        <small style="font-size:10px">b</small>
+                    </div>
+                    <small>${parentNode.label || 'Racine'}</small>
+                </div>
+            </div>
+            <svg class="tree-lines" viewBox="0 0 200 50">
+                <line x1="100" y1="0" x2="50" y2="50" stroke="#dc3545" stroke-width="2" />
+                <line x1="100" y1="0" x2="150" y2="50" stroke="#28a745" stroke-width="2" />
+            </svg>
+            <div class="children-level">
+                <div class="node-wrapper">
+                    <span class="branch-label text-danger"><s>NON ${leftChild.label}</s></span>
+                    <div class="node-bubble border-danger text-muted bg-light">
+                        <strong>${leftChild.bound}</strong>
+                        <small style="font-size:10px">b₁ = b + ρ</small>
+                    </div>
+                    <small class="text-muted">Type 1: Exclusion</small>
+                </div>
+                <div class="node-wrapper">
+                    <span class="branch-label text-success">✓ ${rightChild.label}</span>
+                    <div class="node-bubble border-success shadow-sm">
+                        <strong>${rightChild.bound}</strong>
+                        <small style="font-size:10px">b₂</small>
+                    </div>
+                    <small class="text-success">Type 2: Inclusion</small>
+                </div>
+            </div>`;
+    }
+}
+
+function displayCurrentStep(node) {
+    const matrixContainer = document.getElementById('matrixContainer');
+    const reductionDetails = document.getElementById('reductionDetails');
+    const regretDetails = document.getElementById('regretDetails');
+    const regretTable = document.getElementById('regretTable');
+    const phaseBadge = document.getElementById('currentPhaseBadge');
+    
+    if (matrixContainer) {
+        // Afficher les regrets si disponibles
+        let regrets = null;
+        if (node.type !== 'Exclusion' && node.type !== 'Inclusion') {
+            regrets = getAllRegrets(node.matrix);
+            if (regrets.length > 0 && regretDetails) {
+                regretDetails.style.display = 'block';
+                let regretHtml = '<table class="table table-sm regret-table"><thead><tr><th>Arc</th><th>Regret ρ</th><th>Formule</th></tr></thead><tbody>';
+                for (const r of regrets) {
+                    regretHtml += `<tr class="regret-zero">
+                        <td><strong>${r.from}→${r.to}</strong></td>
+                        <td><span class="badge bg-warning">${r.regret}</span></td>
+                        <td class="small">min(ligne) + min(colonne) = ${r.regret}</td>
+                    </tr>`;
+                }
+                regretHtml += '</tbody></table>';
+                if (node.bestArc) {
+                    regretHtml += `<div class="alert alert-warning mt-2">
+                        <i class="fas fa-star"></i> <strong>Maximum minimorum retenu:</strong> ρ(${cities[node.bestArc.row]},${cities[node.bestArc.col]}) = ${node.bestArc.regret}
+                    </div>`;
+                }
+                regretTable.innerHTML = regretHtml;
+                phaseBadge.innerHTML = "Phase 2 : Calcul des regrets";
+            }
+        } else {
+            if (regretDetails) regretDetails.style.display = 'none';
+            phaseBadge.innerHTML = node.type === 'Exclusion' ? "Phase 3 : Type 1 (NON)" : 
+                                   (node.type === 'Inclusion' ? "Phase 3 : Type 2 (PRENDRE)" : "Phase 1 : Réduction");
+        }
+        
+        matrixContainer.innerHTML = renderMatrixWithDetails(
+            node.matrix, 
+            node.rowReductions || [], 
+            node.colReductions || [],
+            node.bestArc,
+            regrets
+        );
+    }
+    
+    if (reductionDetails) {
+        let html = '<div class="small"><i class="fas fa-arrow-down text-success"></i> <strong>Réductions appliquées :</strong><br>';
+        let totalReduction = 0;
+        if (node.rowReductions) {
+            for (let i = 0; i < node.rowReductions.length; i++) {
+                if (node.rowReductions[i] > 0) {
+                    html += `<span class="reduction-badge badge bg-info">Ligne ${cities[i]}: -${node.rowReductions[i]}</span> `;
+                    totalReduction += node.rowReductions[i];
+                }
+            }
+        }
+        if (node.colReductions) {
+            for (let j = 0; j < node.colReductions.length; j++) {
+                if (node.colReductions[j] > 0) {
+                    html += `<span class="reduction-badge badge bg-info">Colonne ${cities[j]}: -${node.colReductions[j]}</span> `;
+                    totalReduction += node.colReductions[j];
+                }
+            }
+        }
+        html += `<div class="mt-2"><strong>Borne b = ${node.bound}</strong> (somme des réductions: ${totalReduction})</div>`;
+        reductionDetails.innerHTML = html;
+    }
+    
+    document.getElementById('stepDescription').innerHTML = node.description || (node.type === 'Root' ? 'Racine - Matrice réduite' : `Chemin: [${node.path.join(', ') || 'Racine'}]`);
+    document.getElementById('borneValue').innerHTML = `<i class="fas fa-calculator"></i> Borne b = ${node.bound}`;
+    
+    if (node.path && node.path.length > 0) {
+        document.getElementById('partialPath').innerHTML = `<i class="fas fa-road"></i> Chemin partiel: ${node.path.join(' → ')}`;
+    } else {
+        document.getElementById('partialPath').innerHTML = '';
+    }
+    
+    if (node.bestArc) {
+        const arcInfo = document.getElementById('arcInfo');
+        arcInfo.innerHTML = `<div class="alert alert-warning py-1 px-2 mb-0">
+            <i class="fas fa-exchange-alt"></i> <strong>Arc sélectionné:</strong> ${cities[node.bestArc.row]} → ${cities[node.bestArc.col]}<br>
+            <small>Regret ρ = ${node.bestArc.regret}</small>
+        </div>`;
+    } else {
+        document.getElementById('arcInfo').innerHTML = '';
+    }
+}
+
+// =========================================================================
+// SIMULATION - APPLICATION DES BLOCS 1 À 4
+// =========================================================================
+function startSimulation() {
+    document.getElementById('tree-visualization').innerHTML = '';
+    document.getElementById('currentMatrixCard').style.display = 'block';
+    document.getElementById('stepInfoCard').style.display = 'block';
+    document.getElementById('final-result-container').style.display = 'none';
+    document.getElementById('regretDetails').style.display = 'none';
+    
+    simulationHistory = [];
+    currentStepIndex = -1;
+    bestSolution = { bound: INFINITY, path: [], arcs: [] };
+    simulationQueue = [];
+
+    // Lire la matrice depuis les inputs
+    const inputs = document.querySelectorAll('.matrix-input');
+    let matrix = [];
+    let row = [];
+    let idx = 0;
+    
+    for (let i = 0; i < 6; i++) {
+        row = [];
+        for (let j = 0; j < 6; j++) {
+            let val = inputs[idx].value;
+            if (val === '∞' || val === '') {
+                val = INFINITY;
+            } else {
+                val = parseInt(val);
+            }
+            row.push(val);
+            idx++;
+        }
+        matrix.push(row);
+    }
+    
+    originalMatrixForCost = matrix.map(r => [...r]);
+    
+    console.log("=== DÉBUT ALGORITHME DE LITTLE ===");
+    console.log("BLOC 1 : Réduction des coûts de la matrice initiale");
+    
+    // BLOC 1 : Réduction
+    const reduction = reduceMatrix(matrix);
+    
+    const root = {
+        id: "root",
+        matrix: reduction.matrix,
+        bound: reduction.cost,
+        path: [],
+        label: "Racine",
+        type: "Root",
+        rowReductions: reduction.rowReductions,
+        colReductions: reduction.colReductions,
+        description: "BLOC 1 : Matrice réduite"
+    };
+    
+    simulationQueue = [root];
+    simulationHistory.push({ parent: null, left: null, right: null, current: root });
+    currentStepIndex = 0;
+    
+    displayCurrentStep(root);
+    renderTree(root);
+    updateStepInfo();
+    
+    console.log(`  Borne inférieure b = ${root.bound} (racine de l'arborescence)`);
+}
+
+function handleNextStep() {
+    if (simulationQueue.length === 0) {
+        if (bestSolution.bound < INFINITY) {
+            showFinalResult(bestSolution);
+        } else {
+            alert('Simulation terminée - Aucune solution trouvée');
+        }
+        return;
+    }
+    
+    // Tri par borne (meilleur d'abord)
+    simulationQueue.sort((a, b) => a.bound - b.bound);
+    let current = simulationQueue.shift();
+    
+    // Élagage
+    if (current.bound >= bestSolution.bound) {
+        console.log(`  Élagage: borne ${current.bound} >= meilleure solution ${bestSolution.bound}`);
+        handleNextStep();
+        return;
+    }
+    
+    // Vérifier solution complète
+    if (current.path.length === cities.length - 1) {
+        if (current.bound < bestSolution.bound) {
+            bestSolution = current;
+            console.log(`  ✅ Solution trouvée! Coût: ${current.bound}`);
+            showFinalResult(current);
+        }
+        handleNextStep();
+        return;
+    }
+    
+    console.log(`\n=== TRAITEMENT DU NŒUD (borne=${current.bound}) ===`);
+    console.log("BLOC 2 : Calcul des regrets");
+    
+    // BLOC 2 : Calcul des regrets
+    let bestArc = getBestArc(current.matrix);
+    if (bestArc.row === -1) {
+        handleNextStep();
+        return;
+    }
+    
+    const u = cities[bestArc.row];
+    const v = cities[bestArc.col];
+    current.bestArc = bestArc;
+    
+    console.log(`  Critère de séparation: arc (${u},${v}) avec regret ρ = ${bestArc.regret}`);
+    console.log("\nBLOC 3 : Évaluation des sommets de l'arborescence");
+    
+    // TYPE 1 : NON (x,y) - Exclusion
+    console.log(`  Type 1 : NON (${u},${v})`);
+    let leftMat = current.matrix.map(r => [...r]);
+    leftMat[bestArc.row][bestArc.col] = INFINITY;
+    let leftReduc = reduceMatrix(leftMat);
+    
+    // b₁ = b + ρ(x,y)
+    const b1 = current.bound + bestArc.regret;
+    
+    let exclusionNode = {
+        id: "exc_" + Date.now() + "_" + Math.random(),
+        matrix: leftReduc.matrix,
+        bound: b1,
+        path: [...current.path],
+        label: `${u}→${v}`,
+        type: "Exclusion",
+        rowReductions: leftReduc.rowReductions,
+        colReductions: leftReduc.colReductions,
+        description: `Type 1 : NON (${u},${v}) → b₁ = ${current.bound} + ${bestArc.regret} = ${b1}`
+    };
+    
+    // TYPE 2 : (x,y) - Inclusion
+    console.log(`  Type 2 : (${u},${v})`);
+    let rightMat = current.matrix.map(r => [...r]);
+    // 1. Supprimer la ligne x et la colonne y
+    for (let k = 0; k < cities.length; k++) {
+        rightMat[bestArc.row][k] = INFINITY;
+        rightMat[k][bestArc.col] = INFINITY;
+    }
+    // Bloquer l'arc provoquant un circuit parasite
+    rightMat[bestArc.col][bestArc.row] = INFINITY;
+    
+    const nextPath = [...current.path, `${u}→${v}`];
+    applySubtourConstraint(rightMat, nextPath);
+    let rightReduc = reduceMatrix(rightMat);
+    
+    // b₂ = b + somme des valeurs soustraites
+    const b2 = current.bound + rightReduc.cost;
+    
+    let inclusionNode = {
+        id: "inc_" + Date.now() + "_" + Math.random(),
+        matrix: rightReduc.matrix,
+        bound: b2,
+        path: nextPath,
+        label: `${u}→${v}`,
+        type: "Inclusion",
+        rowReductions: rightReduc.rowReductions,
+        colReductions: rightReduc.colReductions,
+        description: `Type 2 : (${u},${v}) → b₂ = ${current.bound} + ${rightReduc.cost} = ${b2}`
+    };
+    
+    console.log(`  b₁ = ${b1} (NON)`);
+    console.log(`  b₂ = ${b2} (PRENDRE)`);
+    
+    // Ajouter à la file
+    simulationQueue.push(exclusionNode, inclusionNode);
+    
+    // BLOC 4 : Sélection et boucle
+    console.log("\nBLOC 4 : On choisit le sommet avec la plus petite borne");
+    const minBound = Math.min(b1, b2);
+    console.log(`  Plus petite borne: ${minBound}`);
+    if (minBound === b2) {
+        console.log("  → On continue par la branche PRENDRE (Type 2)");
+    } else {
+        console.log("  → On continue par la branche NON (Type 1)");
+    }
+    
+    // Enregistrer l'étape
+    simulationHistory.push({
+        parent: current,
+        left: exclusionNode,
+        right: inclusionNode,
+        current: current
+    });
+    currentStepIndex = simulationHistory.length - 1;
+    
+    // Afficher
+    displayCurrentStep(current);
+    renderTree(current, exclusionNode, inclusionNode);
+    updateStepInfo();
+}
+
+function handlePrevStep() {
+    if (currentStepIndex <= 0) {
+        if (currentStepIndex === 0 && simulationHistory[0]) {
+            displayCurrentStep(simulationHistory[0].current);
+            renderTree(simulationHistory[0].current);
+        }
+        return;
+    }
+    currentStepIndex--;
+    const step = simulationHistory[currentStepIndex];
+    if (step.parent === null) {
+        displayCurrentStep(step.current);
+        renderTree(step.current);
+    } else {
+        displayCurrentStep(step.parent);
+        renderTree(step.parent, step.left, step.right);
+    }
+    updateStepInfo();
+}
+
+function updateStepInfo() {
+    const stepInfo = document.getElementById('stepInfo');
+    if (stepInfo && currentStepIndex >= 0 && currentStepIndex < simulationHistory.length) {
+        const step = simulationHistory[currentStepIndex];
+        const current = step.current;
+        stepInfo.innerText = `Étape ${currentStepIndex} | Borne: ${current.bound} | ${current.path.length}/${cities.length-1} arcs`;
+    }
+}
+
+function resetSimulation() {
+    simulationQueue = [];
+    simulationHistory = [];
+    currentStepIndex = -1;
+    bestSolution = { bound: INFINITY, path: [], arcs: [] };
+    document.getElementById('tree-visualization').innerHTML = '<div class="text-muted text-center">En attente...</div>';
+    document.getElementById('matrixContainer').innerHTML = '<div class="text-muted text-center">Lancez la simulation</div>';
+    document.getElementById('stepInfo').innerText = 'Prêt';
+    document.getElementById('currentMatrixCard').style.display = 'none';
+    document.getElementById('stepInfoCard').style.display = 'none';
+    document.getElementById('final-result-container').style.display = 'none';
+    document.getElementById('regretDetails').style.display = 'none';
+    console.log("=== SIMULATION RÉINITIALISÉE ===");
+}
+
+function showFinalResult(solution) {
+    const container = document.getElementById('final-result-container');
+    const pathDisplay = document.getElementById('final-path');
+    
+    if (container && pathDisplay) {
+        const edges = solution.path;
+        let tourStr = '';
+        if (edges.length === cities.length - 1) {
+            const next = new Map();
+            for (const e of edges) {
+                const [u, v] = e.split('→');
+                next.set(u, v);
+            }
+            let start = cities.find(c => !Array.from(next.values()).includes(c));
+            if (start) {
+                let cur = start;
+                for (let i = 0; i < cities.length; i++) {
+                    tourStr += (i === 0 ? '' : ' → ') + cur;
+                    cur = next.get(cur);
+                }
+                tourStr += ' → ' + start;
+            }
+        }
+        
+        pathDisplay.innerHTML = `
+            <i class="fas fa-trophy text-warning fa-2x mb-2"></i><br>
+            <strong>Circuit hamiltonien optimal :</strong><br>
+            <span class="fs-5">${tourStr || edges.join(' → ')}</span><br>
+            <span class="badge bg-success mt-2 fs-6">Coût total : ${solution.bound}</span>
+        `;
+        
+        container.style.display = 'block';
+        
+        alert(`✅ Circuit optimal trouvé !\n\nChemin : ${tourStr}\nCoût total : ${solution.bound}`);
+    }
+}
+
+// =========================================================================
+// GÉNÉRATION DE LA MATRICE DE SAISIE
+// =========================================================================
+function createMatrixInputs() {
+    const header = document.getElementById('input-matrix-header');
+    const tbody = document.getElementById('input-matrix');
+    
+    if (!header || !tbody) return;
+    
+    header.innerHTML = '<tr><th></th>' + cities.map(c => `<th>${c}</th>`).join('') + '</tr>';
+    
+    let html = '';
+    for (let i = 0; i < 6; i++) {
+        html += `<tr><th>${cities[i]}</th>`;
+        for (let j = 0; j < 6; j++) {
+            const isDiag = i === j;
+            html += `<td><input type="text" class="matrix-input form-control form-control-sm text-center" 
+                     value="${isDiag ? '∞' : ''}" ${isDiag ? 'disabled' : ''} style="width: 60px;"></td>`;
+        }
+        html += '</tr>';
+    }
+    tbody.innerHTML = html;
+}
+
+function fillTestData() {
+    const testMatrix = [
+        [INFINITY, 6, 7, 3, 1, 3],
+        [7, INFINITY, 8, 2, 9, 7],
+        [5, 10, INFINITY, 10, 1, 7],
+        [8, 6, 5, INFINITY, 5, 1],
+        [7, 7, 6, 7, INFINITY, 4],
+        [9, 8, 8, 5, 3, INFINITY]
+    ];
+    
+    const inputs = document.querySelectorAll('.matrix-input');
+    let idx = 0;
+    for (let i = 0; i < 6; i++) {
+        for (let j = 0; j < 6; j++) {
+            if (i !== j) {
+                inputs[idx].value = testMatrix[i][j];
+            }
+            idx++;
+        }
+    }
+    alert('✓ Matrice exemple chargée (identique au document)');
+}
+
+// Initialisation
+document.addEventListener('DOMContentLoaded', () => {
+    createMatrixInputs();
+    console.log("=== ALGORITHME DE LITTLE PRÊT ===");
+    console.log("Phases:");
+    console.log("  Phase 1 (Bloc 1): Réduction des coûts");
+    console.log("  Phase 2 (Bloc 2): Calcul des regrets");
+    console.log("  Phase 3 (Bloc 3): Séparation Type 1 / Type 2");
+    console.log("  Phase 4 (Bloc 4): Sélection et boucle");
+});
+</script>
+</body>
+</html>
