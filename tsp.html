@@ -46,11 +46,7 @@ table.mat .blk{color:#bbb;font-style:italic}
 .bg{background:#e8f5e9;color:#2e7d32}
 .by{background:#fffde7;color:#795548}
 .step-lbl{font-size:11px;color:#666;margin-bottom:6px;font-weight:600;padding:4px 6px;background:#f5f5f5;border-radius:4px}
-table.rgt{border-collapse:collapse;font-size:11px;margin-top:6px}
-table.rgt th{background:#f4f6f8;border:1px solid #ddd;padding:2px 6px;font-weight:700}
-table.rgt td{border:1px solid #eee;padding:2px 7px;text-align:center}
-table.rgt tr.best td{background:#fff8e1;font-weight:700}
-#tree-visualization{overflow:auto;max-height:520px;min-height:220px}
+#tree-visualization{overflow:auto;max-height:520px;min-height:220px;background:white}
 .empty-msg{color:#aaa;font-size:13px;text-align:center;padding:20px 0}
 .solution-box{background:linear-gradient(135deg,#e8f5e9,#c8e6c9);border:2px solid #2e7d32;border-radius:8px;padding:10px 14px;margin-top:8px;font-size:13px;font-weight:700;color:#1b5e20;text-align:center}
 </style>
@@ -93,7 +89,7 @@ table.rgt tr.best td{background:#fff8e1;font-weight:700}
   </div>
 
   <div class="panel">
-    <div class="ph">Arborescence de décision</div>
+    <div class="ph">Arborescence de décision complète</div>
     <div class="pb" id="tree-visualization"><div class="empty-msg">L'arbre apparaîtra ici.</div></div>
   </div>
 </div>
@@ -107,6 +103,7 @@ let cities = [];
 let originalMatrix = [];
 let simulationHistory = [];
 let currentStepIndex = -1;
+let treeRoot = null;
 
 function formatInfinity(value) {
     return (value >= INFINITY) ? '∞' : String(value);
@@ -118,8 +115,6 @@ function reduceMatrix(matrix) {
     let cost = 0;
     let newMatrix = clone(matrix);
     const size = newMatrix.length;
-    
-    // Réduction par lignes
     for (let i = 0; i < size; i++) {
         let min = Math.min(...newMatrix[i]);
         if (min > 0 && min < INFINITY) {
@@ -127,8 +122,6 @@ function reduceMatrix(matrix) {
             newMatrix[i] = newMatrix[i].map(v => v === INFINITY ? INFINITY : v - min);
         }
     }
-    
-    // Réduction par colonnes
     for (let j = 0; j < size; j++) {
         let min = INFINITY;
         for (let i = 0; i < size; i++) min = Math.min(min, newMatrix[i][j]);
@@ -246,16 +239,14 @@ function loadExample() {
 function renderCurMatrix(step) {
     const container = document.getElementById('cur-matrix-wrap');
     if (!step) return;
-
-    let h = `<div class="step-lbl">Étape ${currentStepIndex + 1} &nbsp;—&nbsp; ${step.current.type} &nbsp;—&nbsp; Borne: <span class="badge bi">${step.current.bound}</span></div>`;
-    
+    const node = step.current;
+    let h = `<div class="step-lbl">Étape ${currentStepIndex + 1} &nbsp;—&nbsp; ${node.type} &nbsp;—&nbsp; Borne: <span class="badge bi">${node.bound}</span></div>`;
     if (step.isSolution) {
-        h += `<div class="solution-box">🏆 Solution optimale trouvée !<br>Chemin : ${step.path.join(' → ')}<br>Coût total = ${step.current.bound}</div>`;
+        h += `<div class="solution-box">🏆 Solution optimale trouvée !<br>Chemin : ${step.path.join(' → ')}<br>Coût total = ${node.bound}</div>`;
     }
-
     h += `<div style="font-size:11px;font-weight:700;color:#555;margin:8px 0 4px">Matrice réduite</div>`;
     h += '<table class="mat"><tr><th></th>' + cities.map(c => `<th>${c}</th>`).join('') + '</tr>';
-    const mat = step.current.matrix;
+    const mat = node.matrix;
     for (let i = 0; i < cities.length; i++) {
         h += `<tr><th>${cities[i]}</th>`;
         for (let j = 0; j < cities.length; j++) {
@@ -268,66 +259,65 @@ function renderCurMatrix(step) {
         h += '</tr>';
     }
     h += '</table>';
-
     if (step.bestArc && !step.isSolution) {
         h += '<div class="info-bar">';
         h += `<span>Arc pivot : <span class="badge bi">${cities[step.bestArc.row]}→${cities[step.bestArc.col]}</span> Regret = <span class="badge by">${step.bestArc.regret}</span></span>`;
         h += '</div>';
     }
-
     container.innerHTML = h;
 }
 
-function renderTree(step) {
+function renderTree() {
     const container = document.getElementById('tree-visualization');
-    if (!step) return;
+    if (!treeRoot) return;
 
-    const parent = step.current;
-    const left = step.left;
-    const right = step.right;
+    const nodeRadius = 18;
+    const verticalGap = 70;
+    const horizontalGap = 60;
+    const margin = { top: 40, left: 50 };
 
-    if (!left && !right) {
-        container.innerHTML = `
-            <div class="tree-container mt-4">
-                <div class="tree-level d-flex justify-content-center">
-                    <div class="node-wrapper">
-                        <div class="node-bubble border-dark shadow-sm">${parent.bound}</div>
-                        <small class="text-muted mt-1">${parent.label}</small>
-                    </div>
-                </div>
-            </div>`;
-        return;
+    const nodes = [];
+    const links = [];
+
+    function layout(node, x, y) {
+        if (!node) return;
+        node.x = x;
+        node.y = y;
+        nodes.push(node);
+        if (node.left) {
+            links.push({ x1: x, y1: y, x2: x - horizontalGap, y2: y + verticalGap });
+            layout(node.left, x - horizontalGap, y + verticalGap);
+        }
+        if (node.right) {
+            links.push({ x1: x, y1: y, x2: x + horizontalGap, y2: y + verticalGap });
+            layout(node.right, x + horizontalGap, y + verticalGap);
+        }
     }
 
-    container.innerHTML = `
-        <div class="tree-container mt-4">
-            <div class="tree-level d-flex justify-content-center">
-                <div class="node-wrapper">
-                    <div class="node-bubble border-dark shadow-sm">${parent.bound}</div>
-                    <small class="text-muted mt-1">${parent.label}</small>
-                </div>
-            </div>
+    layout(treeRoot, 300, margin.top);
 
-            <svg class="tree-lines" viewBox="0 0 200 50">
-                <line x1="100" y1="0" x2="40" y2="50" stroke="#dc3545" stroke-width="2" />
-                <line x1="100" y1="0" x2="160" y2="50" stroke="#0d6efd" stroke-width="2" />
-            </svg>
+    let minX = Math.min(...nodes.map(n => n.x)) - 50;
+    let maxX = Math.max(...nodes.map(n => n.x)) + 50;
+    let maxY = Math.max(...nodes.map(n => n.y)) + 50;
+    const width = maxX - minX;
+    const offsetX = -minX;
 
-            <div class="tree-level children-level">
-                <div class="node-wrapper">
-                    <span class="branch-label text-danger"><s>${left.label.replace('Non ', '')}</s></span>
-                    <div class="node-bubble border-danger text-muted bg-light">${left.bound}</div>
-                    <small class="text-muted mt-1">Exclusion</small>
-                </div>
+    let svg = `<svg viewBox="0 0 ${width} ${maxY}" style="width:100%; height:auto; min-height:450px">`;
+    links.forEach(l => {
+        svg += `<line x1="${l.x1 + offsetX}" y1="${l.y1}" x2="${l.x2 + offsetX}" y2="${l.y2}" stroke="#333" stroke-width="1.5" />`;
+    });
 
-                <div class="node-wrapper">
-                    <span class="branch-label text-primary">${right.label}</span>
-                    <div class="node-bubble border-primary shadow-sm">${right.bound}</div>
-                    <small class="text-success mt-1 fw-bold">Inclusion</small>
-                </div>
-            </div>
-        </div>
-    `;
+    nodes.forEach(n => {
+        const color = n.type === 'Exclusion' ? '#d32f2f' : '#0288d1'; // Rouge vs Bleu
+        const isActive = (currentStepIndex >= 0 && simulationHistory[currentStepIndex].current.id === n.id);
+        
+        svg += `<circle cx="${n.x + offsetX}" cy="${n.y}" r="${nodeRadius}" fill="${color}" stroke="${isActive ? '#ffc107' : '#333'}" stroke-width="${isActive ? 3 : 1.5}" stroke-dasharray="${n.type!=='Initial'?'3,2':'none'}" />`;
+        svg += `<text x="${n.x + offsetX}" y="${n.y - nodeRadius - 5}" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">${n.bound >= INFINITY ? '∞' : n.bound}</text>`;
+        svg += `<text x="${n.x + offsetX}" y="${n.y + 5}" text-anchor="middle" font-size="10" font-weight="bold" fill="white">${n.label}</text>`;
+    });
+
+    svg += '</svg>';
+    container.innerHTML = svg;
 }
 
 function renderGraph(step) {
@@ -337,40 +327,20 @@ function renderGraph(step) {
         const a = (2 * Math.PI * i / n) - Math.PI / 2;
         return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
     });
-
     const path = step.path || [];
-    let svg = `<svg viewBox="0 0 300 200" style="width:100%;height:190px">
-        <defs>
-            <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
-                <path d="M0,0 L0,6 L9,3 z" fill="#1565c0" />
-            </marker>
-        </defs>`;
-
-    // Background nodes and arcs
+    let svg = `<svg viewBox="0 0 300 200" style="width:100%;height:190px"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#1565c0" /></marker></defs>`;
     for (let i = 0; i < n; i++) {
-        for (let j = 0; j < n; j++) {
-            if (i !== j) {
-                svg += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#eee" stroke-width="1" />`;
-            }
-        }
+        for (let j = 0; j < n; j++) if (i !== j) svg += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#eee" stroke-width="1" />`;
     }
-
-    // Path arcs
     for (const edge of path) {
         const [u, v] = edge.split('→');
-        const i = cities.indexOf(u);
-        const j = cities.indexOf(v);
+        const i = cities.indexOf(u), j = cities.indexOf(v);
         if (i !== -1 && j !== -1) {
             svg += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#1565c0" stroke-width="2.5" marker-end="url(#arrow)" />`;
-            // Label weight
-            const weight = originalMatrix[i][j];
-            const mx = (pts[i].x + pts[j].x) / 2;
-            const my = (pts[i].y + pts[j].y) / 2;
-            svg += `<text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#1565c0">${weight}</text>`;
+            const mx = (pts[i].x + pts[j].x) / 2, my = (pts[i].y + pts[j].y) / 2;
+            svg += `<text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#1565c0">${originalMatrix[i][j]}</text>`;
         }
     }
-
-    // Nodes
     for (let i = 0; i < n; i++) {
         svg += `<circle cx="${pts[i].x}" cy="${pts[i].y}" r="15" fill="white" stroke="#1565c0" stroke-width="2" />
                 <text x="${pts[i].x}" y="${pts[i].y + 5}" text-anchor="middle" font-size="12" font-weight="bold">${cities[i]}</text>`;
@@ -389,42 +359,30 @@ function startSolver() {
     currentStepIndex = -1;
 
     const initialReduction = reduceMatrix(originalMatrix);
-    const root = {
-        matrix: initialReduction.matrix,
-        bound: initialReduction.cost,
-        path: [],
-        label: "Racine",
-        type: "Initial"
+    treeRoot = {
+        id: 'root', matrix: initialReduction.matrix, bound: initialReduction.cost,
+        path: [], label: "R", type: "Initial", left: null, right: null
     };
 
-    let queue = [root];
+    let queue = [treeRoot];
     let bestSol = { bound: INFINITY };
 
-    // Simuler quelques étapes pour le B&B
-    let current = root;
-    while(queue.length > 0 && simulationHistory.length < 15) {
+    while(queue.length > 0 && simulationHistory.length < 20) {
         queue.sort((a,b) => a.bound - b.bound);
-        current = queue.shift();
-
+        let current = queue.shift();
         if (current.bound >= bestSol.bound) continue;
 
         if (current.path.length === cities.length - 1) {
-            // Dernier arc automatique
-            const usedNodes = new Set();
-            const fromNodes = new Set();
-            const toNodes = new Set();
-            current.path.forEach(e => {
-                const [u,v] = e.split('→');
-                fromNodes.add(u);
-                toNodes.add(v);
-            });
+            const fromNodes = new Set(current.path.map(e => e.split('→')[0]));
+            const toNodes = new Set(current.path.map(e => e.split('→')[1]));
             const lastFrom = cities.find(c => !fromNodes.has(c));
             const lastTo = cities.find(c => !toNodes.has(c));
             const finalPath = [...current.path, `${lastFrom}→${lastTo}`];
             const finalCost = current.bound + current.matrix[cities.indexOf(lastFrom)][cities.indexOf(lastTo)];
-            
             if (finalCost < bestSol.bound) {
-                bestSol = { bound: finalCost, path: finalPath, current: { ...current, bound: finalCost }, isSolution: true };
+                const solNode = { id: 'sol_'+Math.random(), matrix: current.matrix, bound: finalCost, path: finalPath, label: lastFrom+lastTo, type: "Inclusion", left:null, right:null };
+                current.right = solNode;
+                bestSol = { bound: finalCost, path: finalPath, current: solNode, isSolution: true };
                 simulationHistory.push(bestSol);
             }
             continue;
@@ -432,51 +390,27 @@ function startSolver() {
 
         const bestArc = getBestArc(current.matrix);
         if (bestArc.row === -1) continue;
-
-        const u = cities[bestArc.row];
-        const v = cities[bestArc.col];
+        const u = cities[bestArc.row], v = cities[bestArc.col];
 
         // Exclusion
         let exMat = clone(current.matrix);
         exMat[bestArc.row][bestArc.col] = INFINITY;
         const exReduc = reduceMatrix(exMat);
-        const leftNode = {
-            matrix: exReduc.matrix,
-            bound: current.bound + bestArc.regret,
-            path: [...current.path],
-            label: `Non ${u}${v}`,
-            type: "Exclusion"
-        };
+        const leftNode = { id: 'ex_'+Math.random(), matrix: exReduc.matrix, bound: current.bound + bestArc.regret, path: [...current.path], label: u+v, type: "Exclusion", left:null, right:null };
 
         // Inclusion
         let incMat = clone(current.matrix);
-        for(let k=0; k<cities.length; k++) {
-            incMat[bestArc.row][k] = INFINITY;
-            incMat[k][bestArc.col] = INFINITY;
-        }
+        for(let k=0; k<cities.length; k++) { incMat[bestArc.row][k] = INFINITY; incMat[k][bestArc.col] = INFINITY; }
         incMat[bestArc.col][bestArc.row] = INFINITY;
         const nextPath = [...current.path, `${u}→${v}`];
         applySubtourConstraint(incMat, nextPath, cities);
         const incReduc = reduceMatrix(incMat);
-        const rightNode = {
-            matrix: incReduc.matrix,
-            bound: current.bound + incReduc.cost,
-            path: nextPath,
-            label: `${u}${v}`,
-            type: "Inclusion"
-        };
+        const rightNode = { id: 'inc_'+Math.random(), matrix: incReduc.matrix, bound: current.bound + incReduc.cost, path: nextPath, label: u+v, type: "Inclusion", left:null, right:null };
 
-        simulationHistory.push({
-            current: current,
-            left: leftNode,
-            right: rightNode,
-            bestArc: bestArc,
-            path: current.path
-        });
-
+        current.left = leftNode; current.right = rightNode;
+        simulationHistory.push({ current: current, left: leftNode, right: rightNode, bestArc: bestArc, path: current.path });
         queue.push(leftNode, rightNode);
     }
-
     currentStepIndex = 0;
     renderAll();
 }
@@ -485,26 +419,14 @@ function renderAll() {
     const step = simulationHistory[currentStepIndex];
     if (step) {
         renderCurMatrix(step);
-        renderTree(step);
+        renderTree();
         renderGraph(step);
     }
 }
 
-function nextStep() {
-    if (currentStepIndex < simulationHistory.length - 1) {
-        currentStepIndex++;
-        renderAll();
-    }
-}
+function nextStep() { if (currentStepIndex < simulationHistory.length - 1) { currentStepIndex++; renderAll(); } }
+function prevStep() { if (currentStepIndex > 0) { currentStepIndex--; renderAll(); } }
 
-function prevStep() {
-    if (currentStepIndex > 0) {
-        currentStepIndex--;
-        renderAll();
-    }
-}
-
-// Initialisation
 rebuildInput();
 </script>
 </body>
