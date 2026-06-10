@@ -269,37 +269,51 @@ function renderCurMatrix(step) {
 
 function renderTree() {
     const container = document.getElementById('tree-visualization');
-    if (!treeRoot) return;
+    if (!treeRoot || currentStepIndex < 0 || simulationHistory.length === 0) return;
+
+    // Déterminer les nœuds visibles à cette étape
+    const visibleNodeIds = new Set();
+    visibleNodeIds.add(treeRoot.id);
+    
+    for (let i = 0; i <= currentStepIndex; i++) {
+        const step = simulationHistory[i];
+        if (step.current) visibleNodeIds.add(step.current.id);
+        if (step.left) visibleNodeIds.add(step.left.id);
+        if (step.right) visibleNodeIds.add(step.right.id);
+    }
 
     const nodeRadius = 18;
     const verticalGap = 70;
     const horizontalGap = 60;
-    const margin = { top: 40, left: 50 };
+    const margin = { top: 40 };
 
     const nodes = [];
     const links = [];
 
     function layout(node, x, y) {
-        if (!node) return;
+        if (!node || !visibleNodeIds.has(node.id)) return;
         node.x = x;
         node.y = y;
         nodes.push(node);
-        if (node.left) {
+        if (node.left && visibleNodeIds.has(node.left.id)) {
             links.push({ x1: x, y1: y, x2: x - horizontalGap, y2: y + verticalGap });
             layout(node.left, x - horizontalGap, y + verticalGap);
         }
-        if (node.right) {
+        if (node.right && visibleNodeIds.has(node.right.id)) {
             links.push({ x1: x, y1: y, x2: x + horizontalGap, y2: y + verticalGap });
             layout(node.right, x + horizontalGap, y + verticalGap);
         }
     }
 
     layout(treeRoot, 300, margin.top);
+    if (nodes.length === 0) return;
 
-    let minX = Math.min(...nodes.map(n => n.x)) - 50;
-    let maxX = Math.max(...nodes.map(n => n.x)) + 50;
-    let maxY = Math.max(...nodes.map(n => n.y)) + 50;
-    const width = maxX - minX;
+    const xs = nodes.map(n => n.x);
+    const ys = nodes.map(n => n.y);
+    const minX = Math.min(...xs) - 50;
+    const maxX = Math.max(...xs) + 50;
+    const maxY = Math.max(...ys) + 50;
+    const width = Math.max(600, maxX - minX);
     const offsetX = -minX;
 
     let svg = `<svg viewBox="0 0 ${width} ${maxY}" style="width:100%; height:auto; min-height:450px">`;
@@ -308,8 +322,9 @@ function renderTree() {
     });
 
     nodes.forEach(n => {
-        const color = n.type === 'Exclusion' ? '#d32f2f' : '#0288d1'; // Rouge vs Bleu
-        const isActive = (currentStepIndex >= 0 && simulationHistory[currentStepIndex].current.id === n.id);
+        const color = n.type === 'Exclusion' ? '#d32f2f' : '#0288d1';
+        const currentStepNodeId = simulationHistory[currentStepIndex].current ? simulationHistory[currentStepIndex].current.id : null;
+        const isActive = (currentStepNodeId === n.id);
         
         svg += `<circle cx="${n.x + offsetX}" cy="${n.y}" r="${nodeRadius}" fill="${color}" stroke="${isActive ? '#ffc107' : '#333'}" stroke-width="${isActive ? 3 : 1.5}" stroke-dasharray="${n.type!=='Initial'?'3,2':'none'}" />`;
         svg += `<text x="${n.x + offsetX}" y="${n.y - nodeRadius - 5}" text-anchor="middle" font-size="12" font-weight="bold" fill="#333">${n.bound >= INFINITY ? '∞' : n.bound}</text>`;
@@ -335,10 +350,11 @@ function renderGraph(step) {
     for (const edge of path) {
         const [u, v] = edge.split('→');
         const i = cities.indexOf(u), j = cities.indexOf(v);
-        if (i !== -1 && j !== -1) {
+        if (i !== -1 && j !== -1 && originalMatrix[i]) {
             svg += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#1565c0" stroke-width="2.5" marker-end="url(#arrow)" />`;
+            const weight = originalMatrix[i][j];
             const mx = (pts[i].x + pts[j].x) / 2, my = (pts[i].y + pts[j].y) / 2;
-            svg += `<text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#1565c0">${originalMatrix[i][j]}</text>`;
+            svg += `<text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#1565c0">${formatInfinity(weight)}</text>`;
         }
     }
     for (let i = 0; i < n; i++) {
@@ -364,10 +380,13 @@ function startSolver() {
         path: [], label: "R", type: "Initial", left: null, right: null
     };
 
+    // Ajouter l'état initial à l'historique
+    simulationHistory.push({ current: treeRoot, left: null, right: null, bestArc: null, path: [] });
+
     let queue = [treeRoot];
     let bestSol = { bound: INFINITY };
 
-    while(queue.length > 0 && simulationHistory.length < 20) {
+    while(queue.length > 0 && simulationHistory.length < 25) {
         queue.sort((a,b) => a.bound - b.bound);
         let current = queue.shift();
         if (current.bound >= bestSol.bound) continue;
