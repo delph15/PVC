@@ -33,3 +33,10 @@
 - **Cause :** Utilisation de logiques de calcul divergentes entre `script.js` et `tsp.html`, et ID de conteneurs HTML non alignés avec les fonctions de rendu (ex: `#tree-wrap` vs `#tree-visualization`).
 - **Solution validée :** Unification de la logique algorithmique (réduction, regrets, anti-retour) basée sur `script.js`, intégration de `style.css` pour un rendu de l'arbre par bulles HTML, et synchronisation systématique des trois panneaux via une fonction `renderAll()` pilotée par un historique d'étapes de simulation.
 
+
+        [INFINITY, 6, 7, 3, 1, 3],
+        [7, INFINITY, 8, 2, 9, 7],
+        [5, 10, INFINITY, 10, 1, 7],
+        [8, 6, 5, INFINITY, 5, 1],
+        [7, 7, 6, 7, INFINITY, 4],
+        [9, 8, 8, 5, 3, INFINITY]

@@ -57,7 +57,8 @@ table.mat .blk{color:#bbb;font-style:italic}
   <button class="nav-btn" onclick="prevStep()">&#8249;</button>
   <span class="title">Démarche de Réduction et Évolution (PVC – B&B)</span>
   <button class="nav-btn" onclick="nextStep()">&#8250;</button>
-  <button class="btn-ex" onclick="loadExample()">&#128196; Exemple PDF</button>
+  <button class="btn-ex" onclick="loadExample()">&#128196; Exemple 6 villes</button>
+  <button class="btn-ex" style="background:#0d6efd; color:white;" onclick="loadExample8()">&#128196; Exemple 8 villes</button>
   <button class="btn-go" onclick="startSolver()">&#9654; Lancer</button>
 </div>
 
@@ -236,6 +237,30 @@ function loadExample() {
     startSolver();
 }
 
+function loadExample8() {
+    document.getElementById('city-names').value = 'A,B,C,D,E,F,G,H';
+    rebuildInput();
+    const ex = [
+        [INFINITY, 6, INFINITY, 8, INFINITY, INFINITY, 7, 5],
+        [8, INFINITY, 9, 4, INFINITY, INFINITY, INFINITY, INFINITY],
+        [INFINITY, 3, INFINITY, INFINITY, 3, 7, INFINITY, INFINITY],
+        [INFINITY, 3, 7, INFINITY, 9, INFINITY, INFINITY, INFINITY],
+        [INFINITY, INFINITY, 3, INFINITY, INFINITY, INFINITY, INFINITY, 4],
+        [4, INFINITY, INFINITY, 6, 4, INFINITY, 5, INFINITY],
+        [INFINITY, INFINITY, 6, INFINITY, INFINITY, 2, INFINITY, INFINITY],
+        [INFINITY, 4, INFINITY, INFINITY, INFINITY, INFINITY, 3, INFINITY]
+    ];
+    for (let i = 0; i < 8; i++) {
+        for (let j = 0; j < 8; j++) {
+            if (i !== j) {
+                const val = ex[i][j];
+                document.getElementById(`m${i}_${j}`).value = (val === INFINITY) ? '∞' : val;
+            }
+        }
+    }
+    startSolver();
+}
+
 function renderCurMatrix(step) {
     const container = document.getElementById('cur-matrix-wrap');
     if (!step) return;
@@ -313,10 +338,10 @@ function renderTree() {
     const minX = Math.min(...xs) - 50;
     const maxX = Math.max(...xs) + 50;
     const maxY = Math.max(...ys) + 50;
-    const width = Math.max(600, maxX - minX);
+    const svgWidth = Math.max(600, maxX - minX);
     const offsetX = -minX;
 
-    let svg = `<svg viewBox="0 0 ${width} ${maxY}" style="width:100%; height:auto; min-height:450px">`;
+    let svg = `<svg viewBox="0 0 ${svgWidth} ${maxY}" style="width:100%; height:auto; min-height:450px">`;
     links.forEach(l => {
         svg += `<line x1="${l.x1 + offsetX}" y1="${l.y1}" x2="${l.x2 + offsetX}" y2="${l.y2}" stroke="#333" stroke-width="1.5" />`;
     });
@@ -386,7 +411,7 @@ function startSolver() {
     let queue = [treeRoot];
     let bestSol = { bound: INFINITY };
 
-    while(queue.length > 0 && simulationHistory.length < 25) {
+    while(queue.length > 0 && simulationHistory.length < 100) {
         queue.sort((a,b) => a.bound - b.bound);
         let current = queue.shift();
         if (current.bound >= bestSol.bound) continue;
