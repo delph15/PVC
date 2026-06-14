@@ -68,6 +68,7 @@ table.mat .blk{color:#bbb;font-style:italic}
   <button class="nav-btn" onclick="prevStep()">&#8249;</button>
   <span class="title">Démarche de Réduction et Évolution (PVC – B&B)</span>
   <button class="nav-btn" onclick="nextStep()">&#8250;</button>
+  <button class="btn-ex" id="btn-play" style="background:#28a745; color:white;" onclick="togglePlay()">&#9654; Lecture Auto</button>
   <button class="btn-ex" onclick="loadExample()">&#128196; Exemple 6 villes</button>
   <button class="btn-ex" style="background:#0d6efd; color:white;" onclick="loadExample8()">&#128196; Exemple 8 villes</button>
   <button class="btn-go" onclick="startSolver()">&#9654; Lancer</button>
@@ -419,9 +420,18 @@ function renderGraph(step) {
         const [u, v] = edge.split('→');
         const i = cities.indexOf(u), j = cities.indexOf(v);
         if (i !== -1 && j !== -1 && originalMatrix[i]) {
-            svg += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#1565c0" stroke-width="2.5" marker-end="url(#arrow)" />`;
+            const dx = pts[j].x - pts[i].x;
+            const dy = pts[j].y - pts[i].y;
+            const len = Math.hypot(dx, dy) || 1;
+            const ox = (dx / len) * 15;
+            const oy = (dy / len) * 15;
+            const x1 = pts[i].x + ox;
+            const y1 = pts[i].y + oy;
+            const x2 = pts[j].x - ox;
+            const y2 = pts[j].y - oy;
+            svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1565c0" stroke-width="2.5" marker-end="url(#arrow)" />`;
             const weight = originalMatrix[i][j];
-            const mx = (pts[i].x + pts[j].x) / 2, my = (pts[i].y + pts[j].y) / 2;
+            const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
             svg += `<text x="${mx}" y="${my - 5}" text-anchor="middle" font-size="10" font-weight="bold" fill="#1565c0">${formatInfinity(weight)}</text>`;
         }
     }
@@ -513,6 +523,35 @@ function renderAll() {
 
 function nextStep() { if (currentStepIndex < simulationHistory.length - 1) { currentStepIndex++; renderAll(); } }
 function prevStep() { if (currentStepIndex > 0) { currentStepIndex--; renderAll(); } }
+
+let playInterval = null;
+function togglePlay() {
+    const btn = document.getElementById('btn-play');
+    if (playInterval) {
+        clearInterval(playInterval);
+        playInterval = null;
+        btn.innerHTML = '&#9654; Lecture Auto';
+        btn.style.background = '#28a745';
+    } else {
+        if (simulationHistory.length === 0) startSolver();
+        playInterval = setInterval(() => {
+            if (currentStepIndex < simulationHistory.length - 1) {
+                nextStep();
+            } else {
+                togglePlay();
+            }
+        }, 1200);
+        btn.innerHTML = '&#9208; Pause';
+        btn.style.background = '#dc3545';
+    }
+}
+
+// Arrêter l'autoplay en lançant une nouvelle résolution
+const oldStartSolver = startSolver;
+startSolver = function() {
+    if (playInterval) togglePlay();
+    oldStartSolver();
+};
 
 rebuildInput();
 </script>
